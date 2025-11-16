@@ -402,7 +402,7 @@ def _export_latex(results: Dict) -> str:
             latex.append(r"Metric & Order_{fp} & Order_{avg} & GCI_{fp} & Ratio\\")
             latex.append(r"\midrule")
             glob_str = format_float(glob, p) if glob is not None else "N/A"
-            latex.append(f"{idx} & {format_float(ofp, p)} & {format_float(oavg, p)} & {format_float(gfp, p)}\% & {glob_str}\\\\")
+            latex.append(rf"{idx} & {format_float(ofp, p)} & {format_float(oavg, p)} & {format_float(gfp, p)}\% & {glob_str}\\\\")
             latex.append(r"\bottomrule\end{tabular}\n")
             # Flags
             latex.append(r"\subsubsection*{Flags}")

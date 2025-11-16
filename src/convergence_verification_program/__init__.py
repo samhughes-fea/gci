@@ -1,36 +1,26 @@
-# src\convergence_verification_program\__init__.py
-
 """
 Convergence Verification Program
 
-This package provides tools for performing mesh convergence studies and estimating
-numerical uncertainty in simulation results according to established standards such as
-ASME V&V20 and NASA CFD2030.
+A comprehensive toolkit for verifying numerical convergence in CFD and other
+computational simulations. Supports Richardson extrapolation, GCI analysis,
+and standards-compliant reporting.
 """
 
 __version__ = "0.1.0"
 
+__author__ = "Sam Hughes"
+__email__ = "s1834431@ed.ac.uk"
+
+# Import key classes and functions for top-level access
+from .study import ConvergenceStudy  # This imports from study.py, not study/ directory
 from .mesh import MeshData
-from .study import ConvergenceStudy
-from .standards import AnalysisStandard, StandardRegistry, StandardValidator
-from .validation import validate_mesh_sequence
-from .report import export_report, save_report, save_report_pdf
-from .exceptions import ConvergenceAnalysisError
-from .plotting import plot_gci_evolution, plot_order_evolution, plot_error_evolution, plot_all
+from .standards import AnalysisStandard
+from .config import configure_logging, set_strict_mode
 
 __all__ = [
-    "MeshData",
     "ConvergenceStudy",
+    "MeshData", 
     "AnalysisStandard",
-    "StandardRegistry",
-    "StandardValidator",
-    "validate_mesh_sequence",
-    "export_report",
-    "save_report",
-    "save_report_pdf",
-    "ConvergenceAnalysisError",
-    "plot_gci_evolution",
-    "plot_order_evolution",
-    "plot_error_evolution",
-    "plot_all",
+    "configure_logging",
+    "set_strict_mode"
 ]

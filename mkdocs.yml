@@ -1,0 +1,79 @@
+site_name: Convergence Verification Program
+site_description: A modular toolkit for analyzing grid convergence and numerical uncertainty
+site_author: Sam Hughes
+site_url: https://github.com/samhughes/convergence_verification_program
+
+repo_name: convergence_verification_program
+repo_url: https://github.com/samhughes/convergence_verification_program
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: blue
+      accent: blue
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: blue
+      accent: blue
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+
+markdown_extensions:
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - admonition
+  - pymdownx.details
+  - tables
+
+plugins:
+  - search
+  - mkdocstrings:
+      default_handler: python
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: numpy
+            show_root_heading: true
+            show_root_toc_entry: true
+            show_source: true
+
+nav:
+  - Home: index.md
+  - Installation: installation.md
+  - Quick Start: quickstart.md
+  - User Guide:
+    - Core Concepts: guide/core_concepts.md
+    - Mesh Data: guide/mesh_data.md
+    - Standards: guide/standards.md
+    - Running Analysis: guide/running_analysis.md
+    - Reports: guide/reports.md
+    - Visualization: guide/visualization.md
+  - API Reference:
+    - Overview: api/overview.md
+    - mesh: api/mesh.md
+    - study: api/study.md
+    - standards: api/standards.md
+    - validation: api/validation.md
+    - report: api/report.md
+    - plotting: api/plotting.md
+    - exceptions: api/exceptions.md
+  - Examples:
+    - Basic Usage: examples/basic.md
+    - Advanced Usage: examples/advanced.md
+    - Standards Comparison: examples/standards.md
+  - Contributing: contributing.md
+

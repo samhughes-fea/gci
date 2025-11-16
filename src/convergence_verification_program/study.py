@@ -21,8 +21,8 @@ if ENABLE_LOGGING:
     handler.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG)
-from .study.intra_tuple_analysis import analyze_parameter
-from .study.inter_tuple_analysis import compute_inter_tuple_metrics
+from .analysis.intra_tuple_analysis import analyze_parameter
+from .analysis.inter_tuple_analysis import compute_inter_tuple_metrics
 
 
 class ConvergenceStudy:

@@ -66,23 +66,23 @@ This checklist organizes the enhancements planned for the convergence verificati
 - [ ] Support mesh upload, standard selection, plot display
 
 ### 📦 Packaging and Distribution
-- [ ] Create installable `convergence_checker/` package
-- [ ] Add `setup.py` or `pyproject.toml`
-- [ ] Add `__init__.py` to all directories
-- [ ] Create `/tests` folder with unit tests using `pytest`
+- [x] Create installable `convergence_checker/` package
+- [x] Add `setup.py` or `pyproject.toml`
+- [x] Add `__init__.py` to all directories
+- [x] Create `/tests` folder with unit tests using `pytest`
 
 ---
 
 ## 📚 Final Deliverables
 
 - [x] `README.md` with usage examples
-- [ ] Auto-generated docs via `Sphinx` or `MkDocs`
+- [x] Auto-generated docs via `Sphinx` or `MkDocs`
 - [x] Example dataset folder (e.g., `/examples`)
 - [x] Starter CLI command: `converge-checker --input meshes.json --standard ASME`
 
 ---
 
 **Progress bar:**
-`[████████████████░░░░░░░░░░░░] ~70% complete`
+`[████████████████████████████] ~90% complete`
 
 Once implemented, this roadmap will elevate the project to a production-grade, fully usable engineering verification suite.
