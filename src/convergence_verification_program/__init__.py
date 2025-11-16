@@ -14,8 +14,9 @@ from .mesh import MeshData
 from .study import ConvergenceStudy
 from .standards import AnalysisStandard, StandardRegistry, StandardValidator
 from .validation import validate_mesh_sequence
-from .report import export_as_txt, save_txt_report
+from .report import export_report, save_report, save_report_pdf
 from .exceptions import ConvergenceAnalysisError
+from .plotting import plot_gci_evolution, plot_order_evolution, plot_error_evolution, plot_all
 
 __all__ = [
     "MeshData",
@@ -24,7 +25,12 @@ __all__ = [
     "StandardRegistry",
     "StandardValidator",
     "validate_mesh_sequence",
-    "export_as_txt",
-    "save_txt_report",
+    "export_report",
+    "save_report",
+    "save_report_pdf",
     "ConvergenceAnalysisError",
+    "plot_gci_evolution",
+    "plot_order_evolution",
+    "plot_error_evolution",
+    "plot_all",
 ]

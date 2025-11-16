@@ -2,9 +2,17 @@
 
 from enum import Enum
 from dataclasses import dataclass
-from typing import Dict, Tuple, List, Union
+from typing import Dict, Tuple, List, Union, Optional
 from types import MappingProxyType
+from pathlib import Path
+import json
 from pydantic import BaseModel
+
+try:
+    import yaml
+    YAML_AVAILABLE = True
+except ImportError:
+    YAML_AVAILABLE = False
 
 
 class AnalysisStandard(Enum):
@@ -31,6 +39,9 @@ class StandardParameters:
         Safety factor for numerical uncertainty.
     order_tolerance : float
         Acceptable tolerance in order of accuracy.
+    expected_order : float, optional
+        Expected order of convergence (e.g., 2.0 for second-order scheme).
+        If None, no order validation is performed.
     residual_tol : float
         Default residual tolerance.
     """
@@ -39,6 +50,7 @@ class StandardParameters:
     asymptotic_ratio: float
     safety_factor: float
     order_tolerance: float
+    expected_order: float = None
     residual_tol: float = 1e-6
 
     def to_dict(self) -> Dict[str, float]:
@@ -50,7 +62,7 @@ class StandardParameters:
         Dict[str, float]
             Dictionary representation of the parameters.
         """
-        return {
+        result = {
             "min_refinement": self.min_refinement,
             "max_refinement": self.max_refinement,
             "asymptotic_ratio": self.asymptotic_ratio,
@@ -58,6 +70,9 @@ class StandardParameters:
             "order_tolerance": self.order_tolerance,
             "residual_tol": self.residual_tol,
         }
+        if self.expected_order is not None:
+            result["expected_order"] = self.expected_order
+        return result
 
 
 class StandardRegistry:
@@ -72,14 +87,16 @@ class StandardRegistry:
             max_refinement=3.0,
             asymptotic_ratio=0.3,
             safety_factor=1.25,
-            order_tolerance=0.1
+            order_tolerance=0.1,
+            expected_order=None  # User-specified or scheme-dependent
         ),
         AnalysisStandard.NASA_CFD2030: StandardParameters(
             min_refinement=1.3,
             max_refinement=2.0,
             asymptotic_ratio=0.25,
             safety_factor=1.15,
-            order_tolerance=0.05
+            order_tolerance=0.05,
+            expected_order=None  # User-specified or scheme-dependent
         )
     }
 
@@ -131,6 +148,73 @@ class StandardRegistry:
             standard_enum = AnalysisStandard.CUSTOM
 
         cls._PARAMETERS[standard_enum] = StandardParameters(**params)
+    
+    @classmethod
+    def load_standard_from_file(
+        cls,
+        filepath: Union[str, Path],
+        name: Optional[str] = None
+    ) -> StandardParameters:
+        """
+        Load standard parameters from a JSON or YAML file.
+
+        Parameters
+        ----------
+        filepath : str or Path
+            Path to the standard definition file.
+        name : str, optional
+            Name identifier for the custom standard. If None, uses filename.
+
+        Returns
+        -------
+        StandardParameters
+            Loaded standard parameters.
+
+        Raises
+        ------
+        FileNotFoundError
+            If the file does not exist.
+        ValueError
+            If the file format is unsupported or parameters are invalid.
+        """
+        filepath = Path(filepath)
+        if not filepath.exists():
+            raise FileNotFoundError(f"Standard file not found: {filepath}")
+        
+        # Determine file format
+        suffix = filepath.suffix.lower()
+        
+        if suffix == '.json':
+            with open(filepath, 'r') as f:
+                data = json.load(f)
+        elif suffix in ('.yaml', '.yml'):
+            if not YAML_AVAILABLE:
+                raise ValueError(
+                    "YAML support not available. Install pyyaml: pip install pyyaml"
+                )
+            with open(filepath, 'r') as f:
+                data = yaml.safe_load(f)
+        else:
+            raise ValueError(f"Unsupported file format: {suffix}. Supported: .json, .yaml, .yml")
+        
+        # Validate required parameters
+        required = ['min_refinement', 'max_refinement', 'asymptotic_ratio', 'safety_factor', 'order_tolerance']
+        missing = [p for p in required if p not in data]
+        if missing:
+            raise ValueError(f"Missing required parameters: {missing}")
+        
+        # Create StandardParameters
+        try:
+            params = StandardParameters(**data)
+        except TypeError as e:
+            raise ValueError(f"Invalid parameter values: {e}")
+        
+        # Register with name if provided
+        if name is None:
+            name = filepath.stem
+        cls.register_custom_standard(name, data)
+        
+        return params
 
 
 class StandardValidator(BaseModel):

@@ -2,8 +2,17 @@
 
 import numpy as np
 import warnings
+import logging
 from typing import Union
-from .config import STRICT_MODE
+from .config import STRICT_MODE, ENABLE_LOGGING, LOG_FILE
+
+# Configure logger
+logger = logging.getLogger(__name__)
+if ENABLE_LOGGING:
+    handler = logging.FileHandler(LOG_FILE)
+    handler.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
 
 # If in strict mode, convert warnings to errors globally
 if STRICT_MODE:
@@ -47,6 +56,8 @@ def safe_division(
     small = np.abs(den) < eps
     if np.any(small):
         msg = f"Division by near-zero detected: denominator abs<{eps}"
+        if ENABLE_LOGGING:
+            logger.warning(msg)
         if STRICT_MODE:
             raise RuntimeError(msg)
         warnings.warn(msg, RuntimeWarning)
@@ -93,6 +104,8 @@ def safe_log(
     floor_mask = v < eps
     if np.any(floor_mask):
         msg = f"Values below eps={eps} floored for log stability."
+        if ENABLE_LOGGING:
+            logger.warning(msg)
         if STRICT_MODE:
             raise RuntimeError(msg)
         warnings.warn(msg, RuntimeWarning)

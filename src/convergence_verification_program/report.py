@@ -1,35 +1,153 @@
 # src\convergence_verification_program\report.py
 
-from typing import Dict
+from typing import Dict, Union, Optional
+import math
 from .config import REPORT_FORMAT, REPORT_FLOAT_PRECISION
 
 
-def export_report(results: Dict) -> str:
-    if REPORT_FORMAT == "txt":
+def format_float(value: Union[float, int], precision: int = REPORT_FLOAT_PRECISION) -> str:
+    """
+    Format float value, handling NaN and infinity gracefully.
+    
+    Parameters
+    ----------
+    value : float or int
+        Value to format.
+    precision : int
+        Number of decimal places.
+    
+    Returns
+    -------
+    str
+        Formatted string, "NaN" for NaN, "Inf" for infinity, "-Inf" for -infinity.
+    """
+    if isinstance(value, float):
+        if math.isnan(value):
+            return "NaN"
+        if math.isinf(value):
+            return "Inf" if value > 0 else "-Inf"
+    return f"{value:.{precision}f}"
+
+
+def export_report(results: Dict, format_override: Optional[str] = None) -> str:
+    """
+    Export convergence study results to specified format.
+    
+    Parameters
+    ----------
+    results : Dict
+        Results dictionary from ConvergenceStudy.perform_analysis()
+    format_override : str, optional
+        Override the global REPORT_FORMAT setting.
+    
+    Returns
+    -------
+    str
+        Formatted report string (not applicable for PDF).
+    """
+    fmt = format_override or REPORT_FORMAT
+    if fmt == "txt":
         return _export_txt(results)
-    elif REPORT_FORMAT == "md":
+    elif fmt == "md":
         return _export_markdown(results)
-    elif REPORT_FORMAT == "tex":
+    elif fmt == "tex":
         return _export_latex(results)
+    elif fmt == "pdf":
+        raise ValueError("PDF format requires save_report_pdf() function (cannot return string)")
     else:
-        raise ValueError(f"Unsupported report format: {REPORT_FORMAT}")
+        raise ValueError(f"Unsupported report format: {fmt}")
 
 
-def save_report(results: Dict, filepath: str) -> None:
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write(export_report(results))
+def save_report(results: Dict, filepath: str, format_override: Optional[str] = None) -> None:
+    """
+    Save convergence study results to file.
+    
+    Parameters
+    ----------
+    results : Dict
+        Results dictionary from ConvergenceStudy.perform_analysis()
+    filepath : str
+        Path to output file.
+    format_override : str, optional
+        Override the global REPORT_FORMAT setting.
+    """
+    fmt = format_override or REPORT_FORMAT
+    if fmt == "pdf":
+        save_report_pdf(results, filepath)
+    else:
+        with open(filepath, "w", encoding="utf-8") as f:
+            f.write(export_report(results, format_override=fmt))
 
 # ==============================
 # Plain Text Report
 # ==============================
 
+def _compute_summary(results: Dict) -> Dict:
+    """Compute executive summary statistics."""
+    summary = {
+        "total_parameters": len(results.get('parameters', {})),
+        "total_tuples": 0,
+        "successful_tuples": 0,
+        "failed_tuples": 0,
+        "convergence_types": {},
+        "order_validations": {"pass": 0, "fail": 0},
+        "warnings": []
+    }
+    
+    for param_name, param_data in results.get('parameters', {}).items():
+        tuples = param_data.get('tuples', [])
+        summary["total_tuples"] += len(tuples)
+        
+        for tup in tuples:
+            if 'error' in tup:
+                summary["failed_tuples"] += 1
+                summary["warnings"].append(f"Parameter {param_name}: {tup['error']}")
+            else:
+                summary["successful_tuples"] += 1
+                conv_type = tup.get('convergence_type', 'unknown')
+                summary["convergence_types"][conv_type] = summary["convergence_types"].get(conv_type, 0) + 1
+                
+                if tup.get('order_validation'):
+                    if tup['order_validation']['within_tolerance']:
+                        summary["order_validations"]["pass"] += 1
+                    else:
+                        summary["order_validations"]["fail"] += 1
+                        summary["warnings"].append(
+                            f"Parameter {param_name}: Order validation failed "
+                            f"(expected {tup['order_validation']['expected']:.2f}, "
+                            f"observed {tup['order_validation']['observed']:.2f})"
+                        )
+    
+    return summary
+
+
 def _export_txt(results: Dict) -> str:
     p = REPORT_FLOAT_PRECISION
     lines = ["CONVERGENCE STUDY REPORT", f"Standard: {results['standard']}", f"Tuple Size: {results.get('tuple_size')}", f"Meshes: {', '.join(results['meshes'])}"]
+    
+    # Executive Summary
+    summary = _compute_summary(results)
+    lines.append("\n=== EXECUTIVE SUMMARY ===")
+    lines.append(f"Total Parameters: {summary['total_parameters']}")
+    lines.append(f"Total Tuples: {summary['total_tuples']}")
+    lines.append(f"Successful: {summary['successful_tuples']}")
+    lines.append(f"Failed: {summary['failed_tuples']}")
+    lines.append(f"Convergence Types: {summary['convergence_types']}")
+    if summary['order_validations']['pass'] + summary['order_validations']['fail'] > 0:
+        lines.append(f"Order Validation: PASS={summary['order_validations']['pass']}, FAIL={summary['order_validations']['fail']}")
+    if summary['warnings']:
+        lines.append(f"\nWARNINGS ({len(summary['warnings'])}):")
+        for warning in summary['warnings']:
+            lines.append(f"  - {warning}")
+    lines.append("\n" + "="*50)
+    # Per-mesh refinement ratios
+    if 'refinement_ratios' in results:
+        lines.append("\nGlobal Refinement Ratios:")
+        for rr in results['refinement_ratios']:
+            lines.append(f"  {rr['from']} -> {rr['to']}: {format_float(rr['ratio'], p)}")
     for param, data in results['parameters'].items():
         lines.append(f"\nParameter: {param}")
-        for tup in data['tuples']:
-            idx = data['tuples'].index(tup) + 1
+        for idx, tup in enumerate(data['tuples'], 1):
             mt = ' -> '.join(tup['mesh_tuple'])
             if 'error' in tup:
                 lines.append(f"Tuple {idx}: ERROR {tup['error']}")
@@ -37,37 +155,58 @@ def _export_txt(results: Dict) -> str:
             # Raw errors & ratios
             lines.append(f"  Tuple {idx} Mesh-Pair Metrics:")
             for i, r in enumerate(tup['refinement_ratios']):
-                err = tup['errors'][i]
-                rel = tup['rel_eps_table'][1][i]
-                gci = tup['GCI_table'][1][i]
-                lines.append(f"    Pair {i+1}: R={r:.{p}f}, err={err:.{p}f}, rel={rel:.{p}f}, GCI={gci:.{p}f}" )
+                err = tup['errors'][i] if i < len(tup['errors']) else float('nan')
+                rel = tup['rel_eps_table'][1][i] if 1 in tup['rel_eps_table'] and i < len(tup['rel_eps_table'][1]) else float('nan')
+                gci = tup['GCI_table'][1][i] if 1 in tup['GCI_table'] and i < len(tup['GCI_table'][1]) else float('nan')
+                lines.append(f"    Pair {i+1}: R={format_float(r, p)}, err={format_float(err, p)}, rel={format_float(rel, p)}, GCI={format_float(gci, p)}")
             # Romberg / order / GCI tables
             lines.append("  Richardson Extrapolation Table:")
             for lvl, row in tup['R_table'].items():
-                vals = ', '.join(f"{v:.{p}f}" for v in row.values())
+                vals = ', '.join(format_float(v, p) for v in row)
                 lines.append(f"    Level {lvl}: {vals}")
             lines.append("  Observed Orders:")
             for lvl, row in tup['p_table'].items():
-                vals = ', '.join(f"{v:.{p}f}" for v in row.values())
+                vals = ', '.join(format_float(v, p) for v in row)
                 lines.append(f"    Level {lvl}: {vals}")
             # Global summaries
             ofp = tup['order_finest_pair']
             oavg = tup['order_tuple_avg']
             gfp = tup['gci_finest_pair']
             glob = tup['global_gci_ratio']
-            lines.append(f"  Global: order_fp={ofp:.{p}f}, order_avg={oavg:.{p}f}, gci_fp={gfp:.{p}f}, ratio={glob:.{p}f}")
+            glob_str = format_float(glob, p) if glob is not None else "N/A"
+            lines.append(f"  Global: order_fp={format_float(ofp, p)}, order_avg={format_float(oavg, p)}, gci_fp={format_float(gfp, p)}, ratio={glob_str}")
             # Flags
             for lvl in tup['monotonic_table']:
                 mono = tup['monotonic_table'][lvl]
                 sf = tup['signflip_table'][lvl]
                 asym = tup['asymptotic_table'][lvl]
                 lines.append(f"    Level {lvl} flags: monotonic={mono}, signflip={sf}, asymptotic={asym}")
+            # Convergence type
+            conv_type = tup.get('convergence_type', 'unknown')
+            lines.append(f"  Convergence Type: {conv_type}")
+            # Order validation
+            if tup.get('order_validation'):
+                ov = tup['order_validation']
+                status = "PASS" if ov['within_tolerance'] else "FAIL"
+                lines.append(f"  Order Validation ({status}): expected={ov['expected']:.{p}f}, observed={ov['observed']:.{p}f}, deviation={ov['deviation']:.{p}f}")
+            # Error bounds summary
+            if 1 in tup.get('abs_extrapolation_error', {}):
+                abs_errs = tup['abs_extrapolation_error'][1]
+                rel_errs = tup['rel_extrapolation_error'][1] if 1 in tup.get('rel_extrapolation_error', {}) else []
+                if abs_errs:
+                    lines.append(f"  Extrapolation Error Bounds: abs_min={format_float(min(abs_errs), p)}, abs_max={format_float(max(abs_errs), p)}")
+                    if rel_errs:
+                        lines.append(f"    Relative Error Bounds: rel_min={format_float(min(rel_errs), p)}, rel_max={format_float(max(rel_errs), p)}")
         # Inter-tuple
-        lines.append("\nInter-Tuple Trends:")
-        for i, tup in enumerate(data['tuples'],1):
-            if 'error' in tup: continue
-            d = tup['inter_tuple']
-            lines.append(f"  Tuple {i}: Δorder={d['delta_order']:.{p}f}, Δgci={d['delta_gci']:.{p}f}")
+        if len(data['tuples']) > 1:
+            lines.append("\nInter-Tuple Trends:")
+            for i, tup in enumerate(data['tuples'],1):
+                if 'error' in tup: continue
+                if 'inter_tuple' in tup:
+                    d = tup['inter_tuple']
+                    delta_order = d.get('delta_order', d.get('delta_order_vs_prev_tuple', 0))
+                    delta_gci = d.get('delta_gci', d.get('delta_gci_vs_prev_tuple', 0))
+                    lines.append(f"  Tuple {i}: Δorder={delta_order:.{p}f}, Δgci={delta_gci:.{p}f}")
     return '\n'.join(lines)
 
 # ==============================
@@ -77,10 +216,31 @@ def _export_txt(results: Dict) -> str:
 def _export_markdown(results: Dict) -> str:
     p = REPORT_FLOAT_PRECISION
     md = ["# Convergence Study Report", f"**Standard:** {results['standard']}  ", f"**Tuple Size:** {results.get('tuple_size')}  ", f"**Meshes:** {', '.join(results['meshes'])}"]
+    
+    # Executive Summary
+    summary = _compute_summary(results)
+    md.append("\n## Executive Summary")
+    md.append(f"- **Total Parameters:** {summary['total_parameters']}")
+    md.append(f"- **Total Tuples:** {summary['total_tuples']}")
+    md.append(f"- **Successful:** {summary['successful_tuples']} ✅")
+    md.append(f"- **Failed:** {summary['failed_tuples']} ❌")
+    md.append(f"- **Convergence Types:** {summary['convergence_types']}")
+    if summary['order_validations']['pass'] + summary['order_validations']['fail'] > 0:
+        md.append(f"- **Order Validation:** PASS={summary['order_validations']['pass']} ✅, FAIL={summary['order_validations']['fail']} ❌")
+    if summary['warnings']:
+        md.append(f"\n### ⚠️ Warnings ({len(summary['warnings'])})")
+        for warning in summary['warnings']:
+            md.append(f"- {warning}")
+    # Per-mesh refinement ratios
+    if 'refinement_ratios' in results:
+        md.append("\n## Global Refinement Ratios")
+        md.append("| From | To | Ratio |")
+        md.append("|------|----|-------|")
+        for rr in results['refinement_ratios']:
+            md.append(f"| {rr['from']} | {rr['to']} | {format_float(rr['ratio'], p)} |")
     for param, data in results['parameters'].items():
         md.append(f"## Parameter: `{param}`")
-        for tup in data['tuples']:
-            idx = data['tuples'].index(tup) + 1
+        for idx, tup in enumerate(data['tuples'], 1):
             if 'error' in tup:
                 md.append(f"- **Tuple {idx}: ERROR** {tup['error']}")
                 continue
@@ -90,39 +250,69 @@ def _export_markdown(results: Dict) -> str:
             md.append("| Pair | R | Error | RelErr | GCI |")
             md.append("|------|---|-------|--------|-----|")
             for i, r in enumerate(tup['refinement_ratios']):
-                err = tup['errors'][i]
-                rel = tup['rel_eps_table'][1][i]
-                gci = tup['GCI_table'][1][i]
-                md.append(f"| {i+1} | {r:.{p}f} | {err:.{p}f} | {rel:.{p}f} | {gci:.{p}f} |")
+                err = tup['errors'][i] if i < len(tup['errors']) else float('nan')
+                rel = tup['rel_eps_table'][1][i] if 1 in tup['rel_eps_table'] and i < len(tup['rel_eps_table'][1]) else float('nan')
+                gci = tup['GCI_table'][1][i] if 1 in tup['GCI_table'] and i < len(tup['GCI_table'][1]) else float('nan')
+                md.append(f"| {i+1} | {format_float(r, p)} | {format_float(err, p)} | {format_float(rel, p)} | {format_float(gci, p)} |")
             # Romberg table
             md.append("**Richardson Extrapolation Table**")
-            headers = "| Level | " + " | ".join(str(l) for l in tup['R_table'].keys()) + " |"
-            md.append(headers)
-            md.append("|-----|" + "----|"*len(tup['R_table']) )
-            vals = "| R | " + " | ".join(f"{v:.{p}f}" for v in tup['R_table'].values()) + " |"
-            md.append(vals)
+            # Build table with levels as columns
+            levels = sorted([l for l in tup['R_table'].keys() if tup['R_table'][l]])
+            if levels:
+                max_len = max(len(tup['R_table'][l]) for l in levels)
+                md.append("| Level | " + " | ".join(f"L{l}" for l in levels) + " |")
+                md.append("|-------|" + "---|" * len(levels))
+                for row_idx in range(max_len):
+                    row_vals = []
+                    for l in levels:
+                        if row_idx < len(tup['R_table'][l]):
+                            row_vals.append(format_float(tup['R_table'][l][row_idx], p))
+                        else:
+                            row_vals.append("-")
+                    md.append("| " + str(row_idx) + " | " + " | ".join(row_vals) + " |")
             # Global summary
             md.append("**Global Summaries**")
             ofp = tup['order_finest_pair']
             oavg = tup['order_tuple_avg']
             gfp = tup['gci_finest_pair']
             glob = tup['global_gci_ratio']
-            md.append(f"- Order (finest): {ofp:.{p}f}  ")
-            md.append(f"- Order (avg): {oavg:.{p}f}  ")
-            md.append(f"- GCI (finest): {gfp:.{p}f}  ")
-            md.append(f"- GCI Ratio: {glob:.{p}f}  ")
+            glob_str = format_float(glob, p) if glob is not None else "N/A"
+            md.append(f"- Order (finest): {format_float(ofp, p)}  ")
+            md.append(f"- Order (avg): {format_float(oavg, p)}  ")
+            md.append(f"- GCI (finest): {format_float(gfp, p)}  ")
+            md.append(f"- GCI Ratio: {glob_str}  ")
             # Flags
             md.append("**Flags by Level**")
             for lvl in tup['monotonic_table']:
                 md.append(f"- Level {lvl}: monotonic={tup['monotonic_table'][lvl]}, signflip={tup['signflip_table'][lvl]}, asymptotic={tup['asymptotic_table'][lvl]}  ")
+            # Convergence type
+            conv_type = tup.get('convergence_type', 'unknown')
+            md.append(f"**Convergence Type:** {conv_type}  ")
+            # Order validation
+            if tup.get('order_validation'):
+                ov = tup['order_validation']
+                status = "✅ PASS" if ov['within_tolerance'] else "❌ FAIL"
+                md.append(f"**Order Validation** ({status}): expected={ov['expected']:.{p}f}, observed={ov['observed']:.{p}f}, deviation={ov['deviation']:.{p}f}  ")
+            # Error bounds summary
+            if 1 in tup.get('abs_extrapolation_error', {}):
+                abs_errs = tup['abs_extrapolation_error'][1]
+                rel_errs = tup['rel_extrapolation_error'][1] if 1 in tup.get('rel_extrapolation_error', {}) else []
+                if abs_errs:
+                    md.append(f"**Extrapolation Error Bounds:** abs_min={format_float(min(abs_errs), p)}, abs_max={format_float(max(abs_errs), p)}  ")
+                    if rel_errs:
+                        md.append(f"  Relative Error Bounds: rel_min={format_float(min(rel_errs), p)}, rel_max={format_float(max(rel_errs), p)}  ")
         # Inter-tuple
-        md.append("## Inter-Tuple Trends")
-        md.append("| Tuple | ΔOrder | ΔGCI |")
-        md.append("|-------|--------|------|")
-        for i, tup in enumerate(data['tuples'],1):
-            if 'error' in tup: continue
-            d = tup['inter_tuple']
-            md.append(f"| {i} | {d['delta_order']:.{p}f} | {d['delta_gci']:.{p}f} |")
+        if len(data['tuples']) > 1:
+            md.append("## Inter-Tuple Trends")
+            md.append("| Tuple | ΔOrder | ΔGCI |")
+            md.append("|-------|--------|------|")
+            for i, tup in enumerate(data['tuples'],1):
+                if 'error' in tup: continue
+                if 'inter_tuple' in tup:
+                    d = tup['inter_tuple']
+                    delta_order = d.get('delta_order', d.get('delta_order_vs_prev_tuple', 0))
+                    delta_gci = d.get('delta_gci', d.get('delta_gci_vs_prev_tuple', 0))
+                    md.append(f"| {i} | {delta_order:.{p}f} | {delta_gci:.{p}f} |")
     return '\n'.join(md)
 
 # ==============================
@@ -136,10 +326,38 @@ def _export_latex(results: Dict) -> str:
     latex.append(f"\\textbf{{Standard:}} {results['standard']}\\\\")
     latex.append(f"\\textbf{{Tuple Size:}} {results.get('tuple_size')}\\\\")
     latex.append(f"\\textbf{{Meshes:}} {', '.join(results['meshes'])}\\\\\n")
+    
+    # Executive Summary
+    summary = _compute_summary(results)
+    latex.append(r"\subsection*{Executive Summary}")
+    latex.append(r"\begin{itemize}")
+    latex.append(f"\\item Total Parameters: {summary['total_parameters']}")
+    latex.append(f"\\item Total Tuples: {summary['total_tuples']}")
+    latex.append(f"\\item Successful: {summary['successful_tuples']}")
+    latex.append(f"\\item Failed: {summary['failed_tuples']}")
+    latex.append(f"\\item Convergence Types: {summary['convergence_types']}")
+    if summary['order_validations']['pass'] + summary['order_validations']['fail'] > 0:
+        latex.append(f"\\item Order Validation: PASS={summary['order_validations']['pass']}, FAIL={summary['order_validations']['fail']}")
+    latex.append(r"\end{itemize}")
+    if summary['warnings']:
+        latex.append(r"\subsubsection*{Warnings}")
+        latex.append(r"\begin{itemize}")
+        for warning in summary['warnings']:
+            latex.append(f"\\item {warning}")
+        latex.append(r"\end{itemize}")
+    # Per-mesh refinement ratios
+    if 'refinement_ratios' in results:
+        latex.append(r"\subsection*{Global Refinement Ratios}")
+        latex.append(r"\begin{tabular}{lcc}")
+        latex.append(r"\toprule")
+        latex.append(r"From & To & Ratio \\")
+        latex.append(r"\midrule")
+        for rr in results['refinement_ratios']:
+            latex.append(f"{rr['from']} & {rr['to']} & {format_float(rr['ratio'], p)} \\\\")
+        latex.append(r"\bottomrule\end{tabular}\n")
     for param, data in results['parameters'].items():
         latex.append(f"\\subsection*{{Parameter: \texttt{{{param}}}}}")
-        for tup in data['tuples']:
-            idx = data['tuples'].index(tup) + 1
+        for idx, tup in enumerate(data['tuples'], 1):
             if 'error' in tup:
                 latex.append(rf"{idx} & ERROR & \multicolumn{{3}}{{l}}{{{tup['error']}}}\\")
                 continue
@@ -150,23 +368,32 @@ def _export_latex(results: Dict) -> str:
             latex.append(r"Pair & R & Error & RelErr & GCI \\")
             latex.append(r"\midrule")
             for i, r in enumerate(tup['refinement_ratios']):
-                err = tup['errors'][i]
-                rel = tup['rel_eps_table'][1][i]
-                gci = tup['GCI_table'][1][i]
-                latex.append(f"{i+1} & {r:.{p}f} & {err:.{p}f} & {rel:.{p}f} & {gci:.{p}f}\\")
+                err = tup['errors'][i] if i < len(tup['errors']) else float('nan')
+                rel = tup['rel_eps_table'][1][i] if 1 in tup['rel_eps_table'] and i < len(tup['rel_eps_table'][1]) else float('nan')
+                gci = tup['GCI_table'][1][i] if 1 in tup['GCI_table'] and i < len(tup['GCI_table'][1]) else float('nan')
+                latex.append(f"{i+1} & {format_float(r, p)} & {format_float(err, p)} & {format_float(rel, p)} & {format_float(gci, p)}\\\\")
             latex.append(r"\bottomrule\end{tabular}\n")
             # Romberg
             latex.append(r"\subsubsection*{Richardson Table}")
-            levels = sorted(tup['R_table'].keys())
-            cols = 'l' + 'c'*len(levels)
-            latex.append(rf"\begin{{tabular}}{{{cols}}}")
-            latex.append(r"\toprule")
-            head = ' & '.join(f"L{lvl}" for lvl in levels)
-            latex.append(rf"Tuple & {head}\\")
-            latex.append(r"\midrule")
-            row = ' & '.join(f"{tup['R_table'][lvl][idx-1]:.{p}f}" for lvl in levels)
-            latex.append(rf"{idx} & {row}\\")
-            latex.append(r"\bottomrule\end{tabular}\n")
+            levels = sorted([l for l in tup['R_table'].keys() if tup['R_table'][l]])
+            if levels:
+                max_len = max(len(tup['R_table'][l]) for l in levels)
+                cols = 'l' + 'c'*len(levels)
+                latex.append(rf"\begin{{tabular}}{{{cols}}}")
+                latex.append(r"\toprule")
+                head = ' & '.join(f"L{lvl}" for lvl in levels)
+                latex.append(rf"Row & {head}\\")
+                latex.append(r"\midrule")
+                for row_idx in range(max_len):
+                    row_vals = []
+                    for l in levels:
+                        if row_idx < len(tup['R_table'][l]):
+                            row_vals.append(format_float(tup['R_table'][l][row_idx], p))
+                        else:
+                            row_vals.append("-")
+                    row = ' & '.join(row_vals)
+                    latex.append(rf"{row_idx} & {row}\\\\")
+                latex.append(r"\bottomrule\end{tabular}\n")
             # Global
             latex.append(r"\subsubsection*{Global Summaries}")
             ofp = tup['order_finest_pair']; oavg = tup['order_tuple_avg']; gfp = tup['gci_finest_pair']; glob = tup['global_gci_ratio']
@@ -174,7 +401,8 @@ def _export_latex(results: Dict) -> str:
             latex.append(r"\toprule")
             latex.append(r"Metric & Order_{fp} & Order_{avg} & GCI_{fp} & Ratio\\")
             latex.append(r"\midrule")
-            latex.append(f"{idx} & {ofp:.{p}f} & {oavg:.{p}f} & {gfp:.{p}f}\% & {glob:.{p}f}\\")
+            glob_str = format_float(glob, p) if glob is not None else "N/A"
+            latex.append(f"{idx} & {format_float(ofp, p)} & {format_float(oavg, p)} & {format_float(gfp, p)}\% & {glob_str}\\\\")
             latex.append(r"\bottomrule\end{tabular}\n")
             # Flags
             latex.append(r"\subsubsection*{Flags}")
@@ -184,17 +412,214 @@ def _export_latex(results: Dict) -> str:
             latex.append(r"\midrule")
             for lvl in tup['monotonic_table']:
                 mono = tup['monotonic_table'][lvl]; sf = tup['signflip_table'][lvl]; asym = tup['asymptotic_table'][lvl]
-                latex.append(f"{lvl} & {'Y' if mono else 'N'} & {'Y' if sf else 'N'} & {'Y' if asym else 'N'}\\")
+                latex.append(f"{lvl} & {'Y' if mono else 'N'} & {'Y' if sf else 'N'} & {'Y' if asym else 'N'}\\\\")
             latex.append(r"\bottomrule\end{tabular}\n")
+            # Convergence type
+            conv_type = tup.get('convergence_type', 'unknown')
+            latex.append(r"\subsubsection*{Convergence Classification}")
+            latex.append(f"Convergence Type: \\textbf{{{conv_type}}}\\\\")
+            # Order validation
+            if tup.get('order_validation'):
+                ov = tup['order_validation']
+                status = "PASS" if ov['within_tolerance'] else "FAIL"
+                latex.append(f"Order Validation ({status}): expected={ov['expected']:.{p}f}, observed={ov['observed']:.{p}f}, deviation={ov['deviation']:.{p}f}\\\\")
+            # Error bounds summary
+            if 1 in tup.get('abs_extrapolation_error', {}):
+                abs_errs = tup['abs_extrapolation_error'][1]
+                rel_errs = tup['rel_extrapolation_error'][1] if 1 in tup.get('rel_extrapolation_error', {}) else []
+                if abs_errs:
+                    latex.append(f"Extrapolation Error Bounds: abs_min={format_float(min(abs_errs), p)}, abs_max={format_float(max(abs_errs), p)}\\\\")
+                    if rel_errs:
+                        latex.append(f"Relative Error Bounds: rel_min={format_float(min(rel_errs), p)}, rel_max={format_float(max(rel_errs), p)}\\\\")
         # Inter-tuple
-        latex.append(r"\subsection*{Inter-Tuple Trends}")
-        latex.append(r"\begin{tabular}{lcc}")
-        latex.append(r"\toprule")
-        latex.append(r"Tuple & DeltaOrder & DeltaGCI\\")
-        latex.append(r"\midrule")
-        for i, tup in enumerate(data['tuples'],1):
-            d = tup['inter_tuple']
-            latex.append(f"{i} & {d['delta_order']:.{p}f} & {d['delta_gci']:.{p}f}\\")
-        latex.append(r"\bottomrule\end{tabular}\n")
-    latex.append(r"\end{document}")
-    return '\n'.join(latex)
+        if len(data['tuples']) > 1:
+            latex.append(r"\subsection*{Inter-Tuple Trends}")
+            latex.append(r"\begin{tabular}{lcc}")
+            latex.append(r"\toprule")
+            latex.append(r"Tuple & DeltaOrder & DeltaGCI\\")
+            latex.append(r"\midrule")
+            for i, tup in enumerate(data['tuples'],1):
+                if 'error' in tup: continue
+                if 'inter_tuple' in tup:
+                    d = tup['inter_tuple']
+                    delta_order = d.get('delta_order', d.get('delta_order_vs_prev_tuple', 0))
+                    delta_gci = d.get('delta_gci', d.get('delta_gci_vs_prev_tuple', 0))
+                    latex.append(f"{i} & {delta_order:.{p}f} & {delta_gci:.{p}f}\\")
+            latex.append(r"\bottomrule\end{tabular}\n")
+        latex.append(r"\end{document}")
+        return '\n'.join(latex)
+
+
+# ==============================
+# PDF Report
+# ==============================
+
+def save_report_pdf(results: Dict, output_path: str) -> None:
+    """
+    Save convergence study results as PDF.
+    
+    This function converts the markdown report to HTML and then to PDF using WeasyPrint.
+    Falls back to plain text if WeasyPrint is not available.
+    
+    Parameters
+    ----------
+    results : Dict
+        Results dictionary from ConvergenceStudy.perform_analysis()
+    output_path : str
+        Path to output PDF file.
+    
+    Raises
+    ------
+    ImportError
+        If WeasyPrint is not installed.
+    RuntimeError
+        If PDF generation fails.
+    """
+    try:
+        from weasyprint import HTML
+    except ImportError:
+        raise ImportError(
+            "WeasyPrint is required for PDF export. Install with: pip install -e '.[pdf]'"
+        )
+    
+    # Generate markdown report
+    md_content = _export_markdown(results)
+    
+    # Convert markdown to HTML
+    html_content = _markdown_to_html(md_content)
+    
+    # Generate and embed plots for each parameter
+    try:
+        from .plotting import generate_plot_base64
+        
+        plot_html = []
+        for param_name in results.get('parameters', {}):
+            try:
+                # Generate plots and embed as base64 images
+                for plot_type, plot_name in [('gci', 'GCI Evolution'), 
+                                             ('order', 'Order Evolution'), 
+                                             ('error', 'Error Evolution')]:
+                    try:
+                        img_base64 = generate_plot_base64(results, param_name, plot_type)
+                        plot_html.append(f'<div style="page-break-inside: avoid; margin: 20px 0;">')
+                        plot_html.append(f'<h3>Parameter: {param_name} - {plot_name}</h3>')
+                        plot_html.append(f'<img src="{img_base64}" style="max-width: 100%; height: auto;" />')
+                        plot_html.append(f'</div>')
+                    except Exception as e:
+                        # Skip plot if generation fails
+                        continue
+            except Exception as e:
+                # Skip parameter if plot generation fails
+                continue
+        
+        # Insert plots before closing body tag
+        if plot_html:
+            plot_section = '<div style="page-break-before: always;"><h2>Plots</h2>' + '\n'.join(plot_html) + '</div>'
+            html_content = html_content.replace('</body>', plot_section + '\n</body>')
+    except ImportError:
+        # Plotting not available, skip embedding plots
+        pass
+    
+    # Create PDF from HTML
+    try:
+        HTML(string=html_content).write_pdf(output_path)
+    except Exception as e:
+        raise RuntimeError(f"Failed to generate PDF: {e}")
+
+
+def _markdown_to_html(md_content: str) -> str:
+    """
+    Convert markdown content to HTML for PDF generation.
+    
+    This function uses the markdown library if available, otherwise falls back
+    to a simple converter.
+    
+    Parameters
+    ----------
+    md_content : str
+        Markdown content string.
+    
+    Returns
+    -------
+    str
+        HTML content string.
+    """
+    try:
+        import markdown
+        html = markdown.markdown(md_content, extensions=['tables', 'fenced_code', 'codehilite'])
+    except ImportError:
+        # Fallback: simple conversion
+        html_lines = []
+        lines = md_content.split('\n')
+        in_table = False
+        
+        for line in lines:
+            # Handle headers
+            if line.startswith('# '):
+                html_lines.append(f'<h1>{line[2:]}</h1>')
+            elif line.startswith('## '):
+                html_lines.append(f'<h2>{line[3:]}</h2>')
+            elif line.startswith('### '):
+                html_lines.append(f'<h3>{line[4:]}</h3>')
+            # Handle tables
+            elif '|' in line and line.strip().startswith('|'):
+                if not in_table:
+                    html_lines.append('<table class="table">')
+                    html_lines.append('<thead>')
+                    in_table = True
+                
+                # Parse table row
+                cells = [cell.strip() for cell in line.split('|') if cell.strip()]
+                if '---' not in line and cells:  # Skip separator lines
+                    if len(html_lines) > 0 and html_lines[-1].endswith('</thead>'):
+                        html_lines.append('<tbody>')
+                    html_lines.append('<tr>')
+                    for cell in cells:
+                        html_lines.append(f'<td>{cell}</td>')
+                    html_lines.append('</tr>')
+            else:
+                if in_table:
+                    html_lines.append('</tbody>')
+                    html_lines.append('</table>')
+                    in_table = False
+                
+                # Handle bold
+                line_html = line.replace('**', '<strong>', 1).replace('**', '</strong>', 1)
+                # Handle code
+                line_html = line_html.replace('`', '<code>', 1).replace('`', '</code>', 1)
+                
+                if line_html.strip():
+                    html_lines.append(f'<p>{line_html}</p>')
+                else:
+                    html_lines.append('<br>')
+        
+        if in_table:
+            html_lines.append('</tbody>')
+            html_lines.append('</table>')
+        
+        html = '\n'.join(html_lines)
+    
+    # Wrap in HTML document
+    html_doc = f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <style>
+        body {{ font-family: Arial, sans-serif; margin: 40px; line-height: 1.6; }}
+        h1 {{ color: #333; border-bottom: 2px solid #333; padding-bottom: 10px; }}
+        h2 {{ color: #555; border-bottom: 1px solid #aaa; padding-bottom: 5px; margin-top: 30px; }}
+        h3 {{ color: #777; margin-top: 20px; }}
+        table {{ border-collapse: collapse; width: 100%; margin: 20px 0; }}
+        th, td {{ border: 1px solid #ddd; padding: 8px; text-align: left; }}
+        th {{ background-color: #f2f2f2; font-weight: bold; }}
+        code {{ background-color: #f4f4f4; padding: 2px 6px; border-radius: 3px; font-family: monospace; }}
+        strong {{ font-weight: bold; }}
+        p {{ margin: 10px 0; }}
+    </style>
+</head>
+<body>
+{html}
+</body>
+</html>"""
+    
+    return html_doc

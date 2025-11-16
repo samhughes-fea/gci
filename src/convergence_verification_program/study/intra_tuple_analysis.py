@@ -52,7 +52,8 @@ def analyze_parameter(
     parameter: str,
     tuple_size: int,
     safety_factor: float,
-    asymptotic_ratio: float
+    asymptotic_ratio: float,
+    order_tolerance: float = 0.1
 ) -> List[Dict]:
     """
     Analyze convergence behavior of a given parameter across all mesh tuples.
@@ -80,8 +81,21 @@ def analyze_parameter(
 
     for start in range(len(meshes) - n + 1):
         subset = meshes[start:start + n]
-        vals = np.array([m.parameters[parameter] for m in subset], dtype=float)
-        if np.any(np.isnan(vals)):
+        try:
+            vals = np.array([m.parameters[parameter] for m in subset], dtype=float)
+        except KeyError as e:
+            missing_meshes = [m.identifier for m in subset if parameter not in m.parameters]
+            results.append({
+                "mesh_tuple": [m.identifier for m in subset],
+                "error": f"Parameter '{parameter}' not found in mesh(es): {', '.join(missing_meshes)}"
+            })
+            continue
+        if np.any(np.isnan(vals)) or np.any(~np.isfinite(vals)):
+            nan_meshes = [m.identifier for i, m in enumerate(subset) if not np.isfinite(vals[i])]
+            results.append({
+                "mesh_tuple": [m.identifier for m in subset],
+                "error": f"NaN or non-finite values detected for parameter '{parameter}' in mesh(es): {', '.join(nan_meshes)}"
+            })
             continue
 
         r = build_refinement_ratios([m.node_count for m in subset], subset[0].dim)
@@ -93,6 +107,8 @@ def analyze_parameter(
         gci_lower, gci_upper = build_gci_confidence_bounds(R, GCI)
 
         monotonic_flags, signflip_flags, asymp_flags = {}, {}, {}
+        overall_asymptotic = False
+        overall_signflip = False
         for lvl in range(1, n):
             diffs = R[lvl-1, :n-lvl] - R[lvl-1, 1:n-lvl+1]
             gci_vals = GCI[lvl, :n-lvl]
@@ -100,37 +116,72 @@ def analyze_parameter(
             monotonic_flags[lvl] = mono
             signflip_flags[lvl] = sf
             asymp_flags[lvl] = asym
+            # Aggregate flags for overall classification
+            if asym:
+                overall_asymptotic = True
+            if sf:
+                overall_signflip = True
 
         lvl = 1
         order_fp = p[lvl, n-lvl-1]
         order_avg = float(np.nanmean(p[lvl, :n-lvl]))
         gci_fp = GCI[lvl, n-lvl-1]
         gci_start = GCI[lvl, 0]
-        global_gci = float(safe_division(gci_fp, gci_start)) if gci_start else None
+        global_gci = float(safe_division(gci_fp, gci_start)) if gci_start and np.isfinite(gci_start) else None
+        
+        # Classify convergence type
+        convergence_type = classify_convergence_type(
+            asymptotic=overall_asymptotic,
+            sign_flip=overall_signflip,
+            order=order_fp if np.isfinite(order_fp) else 0.0,
+            order_tol=order_tolerance
+        )
+
+        # Convert arrays to lists and create dictionary structure for report
+        # R_table, p_table, GCI_table: convert 2D arrays to dicts keyed by level
+        R_table_dict = {}
+        p_table_dict = {}
+        GCI_table_dict = {}
+        for level in range(n):
+            R_table_dict[level] = R[level, :n-level].tolist() if n-level > 0 else []
+            p_table_dict[level] = p[level, :n-level].tolist() if n-level > 0 else []
+            GCI_table_dict[level] = GCI[level, :n-level].tolist() if n-level > 0 else []
+
+        # Calculate errors from abs_extrapolation_error at level 1
+        errors = abs_err[1, :n-1].tolist() if n > 1 else []
+
+        # Validate against expected order if provided
+        order_validation = None
+        if expected_order is not None and np.isfinite(order_fp):
+            order_deviation = abs(order_fp - expected_order)
+            order_validation = {
+                "expected": expected_order,
+                "observed": float(order_fp),
+                "deviation": float(order_deviation),
+                "within_tolerance": order_deviation <= order_tolerance
+            }
 
         results.append({
             "mesh_tuple": [m.identifier for m in subset],
-            "local_intra_tuple": {
-                "r_table": r,
-                "R_table": R,
-                "p_table": p,
-                "GCI_table": GCI,
-                "rel_eps_table": rel_eps,
-                "GCI_ratio_table": GCI_ratio,
-                "abs_extrapolation_error": abs_err,
-                "rel_extrapolation_error": rel_err,
-                "confidence_interval_lower": gci_lower,
-                "confidence_interval_upper": gci_upper,
-                "monotonic_table": monotonic_flags,
-                "signflip_table": signflip_flags,
-                "asymptotic_table": asymp_flags,
-            },
-            "global_intra_tuple": {
-                "order_finest_pair": float(round(order_fp, 3)),
-                "order_tuple_avg": float(round(order_avg, 3)),
-                "gci_finest_pair": float(round(gci_fp, 3)),
-                "global_gci_ratio": global_gci
-            }
+            "refinement_ratios": r.tolist(),
+            "errors": errors,
+            "R_table": R_table_dict,
+            "p_table": p_table_dict,
+            "GCI_table": GCI_table_dict,
+            "rel_eps_table": {lvl: rel_eps[lvl, :n-lvl].tolist() if n-lvl > 0 else [] for lvl in range(n)},
+            "abs_extrapolation_error": abs_err_dict,
+            "rel_extrapolation_error": rel_err_dict,
+            "gci_confidence_lower": gci_lower_dict,
+            "gci_confidence_upper": gci_upper_dict,
+            "order_finest_pair": float(round(order_fp, 3)) if np.isfinite(order_fp) else float('nan'),
+            "order_tuple_avg": float(round(order_avg, 3)) if np.isfinite(order_avg) else float('nan'),
+            "gci_finest_pair": float(round(gci_fp, 3)) if np.isfinite(gci_fp) else float('nan'),
+            "global_gci_ratio": global_gci,
+            "monotonic_table": monotonic_flags,
+            "signflip_table": signflip_flags,
+            "asymptotic_table": asymp_flags,
+            "convergence_type": convergence_type,
+            "order_validation": order_validation,
         })
 
     return results

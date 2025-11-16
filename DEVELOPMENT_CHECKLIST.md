@@ -26,39 +26,39 @@ This checklist organizes the enhancements planned for the convergence verificati
 ## 🚀 Phase 2: Functional Expansion
 
 ### 🔁 Generalization of Convergence
-- [ ] Allow sliding window analysis with configurable `n-tuple` size
-- [ ] Return and label convergence type (asymptotic, oscillatory, uncertain)
+- [x] Allow sliding window analysis with configurable `n-tuple` size
+- [x] Return and label convergence type (asymptotic, oscillatory, uncertain)
 - [ ] Support vector-valued or field-based parameters (`List[float]` or tensors)
 
 ### 📈 Metrics and Evaluation
-- [ ] Output per-mesh refinement ratios in study results
-- [ ] Propagate error bounds in Richardson extrapolation
-- [ ] Add optional `expected_order` field in standards and test deviation
+- [x] Output per-mesh refinement ratios in study results
+- [x] Propagate error bounds in Richardson extrapolation
+- [x] Add optional `expected_order` field in standards and test deviation
 
 ---
 
 ## 📊 Phase 3: User Experience Enhancement
 
 ### 📝 Markdown + PDF Reporting
-- [ ] Create `report_markdown.py`
-- [ ] Add summary block: global GCI stats, pass/fail flags, warnings
-- [ ] Use Pandoc or WeasyPrint to export `.md` to `.pdf`
+- [x] Create `report_markdown.py` (integrated into report.py)
+- [x] Add summary block: global GCI stats, pass/fail flags, warnings
+- [x] Use Pandoc or WeasyPrint to export `.md` to `.pdf`
 
 ### 📉 Visualization
-- [ ] Create `plotting.py` module
-  - [ ] Plot GCI vs. mesh level
-  - [ ] Plot order vs. triplet index
-  - [ ] Plot relative error evolution
-- [ ] Embed plots into Markdown/PDF report
+- [x] Create `plotting.py` module
+  - [x] Plot GCI vs. mesh level
+  - [x] Plot order vs. triplet index
+  - [x] Plot relative error evolution
+- [x] Embed plots into Markdown/PDF report
 
 ---
 
 ## 🖥️ Phase 4: Interface & Distribution
 
 ### 🛠 Command Line Interface
-- [ ] Create `cli.py` using `argparse` or `click`
-- [ ] Allow input from `.json` mesh file
-- [ ] Export `.txt`, `.md`, `.pdf`, and `.png` outputs
+- [x] Create `cli.py` using `argparse` or `click`
+- [x] Allow input from `.json` mesh file
+- [x] Export `.txt`, `.md`, `.pdf`, and `.png` outputs
 
 ### 🖼 Optional GUI (Stretch Goal)
 - [ ] Build basic GUI using Tkinter **OR**
@@ -75,14 +75,14 @@ This checklist organizes the enhancements planned for the convergence verificati
 
 ## 📚 Final Deliverables
 
-- [ ] `README.md` with usage examples
+- [x] `README.md` with usage examples
 - [ ] Auto-generated docs via `Sphinx` or `MkDocs`
-- [ ] Example dataset folder (e.g., `/examples`)
-- [ ] Starter CLI command: `converge-checker --input meshes.json --standard ASME`
+- [x] Example dataset folder (e.g., `/examples`)
+- [x] Starter CLI command: `converge-checker --input meshes.json --standard ASME`
 
 ---
 
 **Progress bar:**
-`[░░░░░░░░░░░░░░░░░░░░░░░░░░░░] 0% complete`
+`[████████████████░░░░░░░░░░░░] ~70% complete`
 
 Once implemented, this roadmap will elevate the project to a production-grade, fully usable engineering verification suite.

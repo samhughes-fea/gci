@@ -19,18 +19,17 @@ VERBOSE_OUTPUT: bool = True
 EPSILON: float = 1e-12
 """Threshold for treating values as near-zero in division/logarithm."""
 
-# === Precision Settings ===
-REPORT_FLOAT_PRECISION: int = 6
-"""Number of decimal places used in plain text or markdown output."""
-
-# === Future-Proofing Placeholder ===
+# === Logging Configuration ===
 ENABLE_LOGGING: bool = False
-"""Enable detailed log file output (planned feature)."""
+"""Enable detailed log file output."""
+
+LOG_FILE: str = "convergence_analysis.log"
+"""Default log file path."""
 
 # === Convergence Report Float Precision ===
 REPORT_FLOAT_PRECISION: int = 6
 """Number of decimal places to use in all report output (TXT, JSON, Markdown, LaTeX)."""
 
 # === Convergence Report Format ===
-REPORT_FORMAT: str = "txt"  # Options: "txt", "md", "tex"
+REPORT_FORMAT: str = "txt"  # Options: "txt", "md", "tex", "pdf"
 """Output format for saved reports."""

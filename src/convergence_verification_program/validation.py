@@ -1,11 +1,20 @@
 # src\convergence_verification_program\validation.py
 
-from typing import List, Dict
+from typing import List, Dict, Set
+import logging
 from .mesh import MeshData
 from .standards import StandardParameters
-from .exceptions import InvalidRefinementSequenceError
+from .exceptions import InvalidRefinementSequenceError, InvalidMeshParameterError
 from .numerics import calculate_refinement_ratio
-from .config import STRICT_MODE
+from .config import STRICT_MODE, ENABLE_LOGGING, LOG_FILE
+
+# Configure logger
+logger = logging.getLogger(__name__)
+if ENABLE_LOGGING:
+    handler = logging.FileHandler(LOG_FILE)
+    handler.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
 
 
 def validate_mesh_sequence(
@@ -43,6 +52,8 @@ def validate_mesh_sequence(
 
     if len(meshes) < 3:
         msg = "Minimum of 3 meshes required for convergence analysis."
+        if ENABLE_LOGGING:
+            logger.error(msg)
         if verbose:
             print(f"[Validation Error] {msg}")
         raise InvalidRefinementSequenceError(msg)
@@ -56,6 +67,8 @@ def validate_mesh_sequence(
 
         if dim not in {1, 2, 3}:
             msg = f"Mesh '{m1.identifier}' has invalid dimension: {dim}"
+            if ENABLE_LOGGING:
+                logger.error(msg)
             if verbose:
                 print(f"[Validation Error] {msg}")
             if strict:
@@ -63,6 +76,8 @@ def validate_mesh_sequence(
 
         if m1.node_count <= 0 or m2.node_count <= 0:
             msg = f"Non-positive node count in mesh pair: {m1.identifier}, {m2.identifier}"
+            if ENABLE_LOGGING:
+                logger.error(msg)
             if verbose:
                 print(f"[Validation Error] {msg}")
             if strict:
@@ -96,9 +111,127 @@ def validate_mesh_sequence(
             "message": message
         }
 
-        if not valid and strict:
-            raise InvalidRefinementSequenceError(result["message"], details=result)
+        if not valid:
+            if ENABLE_LOGGING:
+                logger.warning(result["message"])
+            if strict:
+                raise InvalidRefinementSequenceError(result["message"], details=result)
 
         report.append(result)
 
     return report
+
+
+def validate_parameter_consistency(meshes: List[MeshData], strict: bool = True) -> None:
+    """
+    Validate that all meshes have the same parameter names.
+
+    Parameters
+    ----------
+    meshes : List[MeshData]
+        List of mesh objects to validate.
+    strict : bool, optional
+        Whether to raise an exception if validation fails (default is True).
+
+    Raises
+    ------
+    InvalidMeshParameterError
+        If strict mode is on and meshes have inconsistent parameters.
+    """
+    if not meshes:
+        return
+    
+    # Get parameter names from first mesh
+    reference_params: Set[str] = set(meshes[0].parameters.keys())
+    
+    for i, mesh in enumerate(meshes[1:], start=1):
+        mesh_params: Set[str] = set(mesh.parameters.keys())
+        
+        if mesh_params != reference_params:
+            missing = reference_params - mesh_params
+            extra = mesh_params - reference_params
+            
+            msg = (
+                f"Mesh '{mesh.identifier}' has inconsistent parameters compared to reference mesh '{meshes[0].identifier}'. "
+                f"Missing: {sorted(missing)}. Extra: {sorted(extra)}."
+            )
+            
+            if ENABLE_LOGGING:
+                logger.error(msg)
+            if strict or STRICT_MODE:
+                raise InvalidMeshParameterError(msg, details={
+                    "reference_mesh": meshes[0].identifier,
+                    "inconsistent_mesh": mesh.identifier,
+                    "missing_parameters": sorted(missing),
+                    "extra_parameters": sorted(extra)
+                })
+
+
+def validate_dimension_consistency(meshes: List[MeshData], strict: bool = True) -> None:
+    """
+    Validate that all meshes have the same spatial dimension.
+
+    Parameters
+    ----------
+    meshes : List[MeshData]
+        List of mesh objects to validate.
+    strict : bool, optional
+        Whether to raise an exception if validation fails (default is True).
+
+    Raises
+    ------
+    InvalidRefinementSequenceError
+        If strict mode is on and meshes have inconsistent dimensions.
+    """
+    if not meshes:
+        return
+    
+    reference_dim = meshes[0].dim
+    
+    for mesh in meshes[1:]:
+        if mesh.dim != reference_dim:
+            msg = (
+                f"Mesh '{mesh.identifier}' has dimension {mesh.dim}, but reference mesh "
+                f"'{meshes[0].identifier}' has dimension {reference_dim}. All meshes must have the same dimension."
+            )
+            
+            if ENABLE_LOGGING:
+                logger.error(msg)
+            if strict or STRICT_MODE:
+                raise InvalidRefinementSequenceError(msg, details={
+                    "reference_mesh": meshes[0].identifier,
+                    "reference_dimension": reference_dim,
+                    "inconsistent_mesh": mesh.identifier,
+                    "inconsistent_dimension": mesh.dim
+                })
+
+
+def validate_mesh_identifier_uniqueness(meshes: List[MeshData], strict: bool = True) -> None:
+    """
+    Validate that all mesh identifiers are unique.
+
+    Parameters
+    ----------
+    meshes : List[MeshData]
+        List of mesh objects to validate.
+    strict : bool, optional
+        Whether to raise an exception if validation fails (default is True).
+
+    Raises
+    ------
+    InvalidRefinementSequenceError
+        If strict mode is on and duplicate identifiers are found.
+    """
+    identifiers = [mesh.identifier for mesh in meshes]
+    duplicates = [id for id in identifiers if identifiers.count(id) > 1]
+    
+    if duplicates:
+        unique_duplicates = list(set(duplicates))
+        msg = f"Duplicate mesh identifiers found: {unique_duplicates}"
+        
+        if ENABLE_LOGGING:
+            logger.error(msg)
+        if strict or STRICT_MODE:
+            raise InvalidRefinementSequenceError(msg, details={
+                "duplicate_identifiers": unique_duplicates
+            })
