@@ -4,19 +4,17 @@ import numpy as np
 import warnings
 import logging
 from typing import Union
-from .config import STRICT_MODE, ENABLE_LOGGING, LOG_FILE
+from . import config
 
 # Configure logger
 logger = logging.getLogger(__name__)
-if ENABLE_LOGGING:
-    handler = logging.FileHandler(LOG_FILE)
+if config.ENABLE_LOGGING:
+    handler = logging.FileHandler(config.LOG_FILE)
     handler.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG)
 
-# If in strict mode, convert warnings to errors globally
-if STRICT_MODE:
-    warnings.simplefilter("error", RuntimeWarning)
+# Note: STRICT_MODE check is done at runtime, not module load time
 
 def safe_division(
     numerator: Union[float, np.ndarray],
@@ -56,9 +54,9 @@ def safe_division(
     small = np.abs(den) < eps
     if np.any(small):
         msg = f"Division by near-zero detected: denominator abs<{eps}"
-        if ENABLE_LOGGING:
+        if config.ENABLE_LOGGING:
             logger.warning(msg)
-        if STRICT_MODE:
+        if config.STRICT_MODE:
             raise RuntimeError(msg)
         warnings.warn(msg, RuntimeWarning)
 
@@ -104,9 +102,9 @@ def safe_log(
     floor_mask = v < eps
     if np.any(floor_mask):
         msg = f"Values below eps={eps} floored for log stability."
-        if ENABLE_LOGGING:
+        if config.ENABLE_LOGGING:
             logger.warning(msg)
-        if STRICT_MODE:
+        if config.STRICT_MODE:
             raise RuntimeError(msg)
         warnings.warn(msg, RuntimeWarning)
     v_clipped = np.where(floor_mask, eps, v)

@@ -12,12 +12,12 @@ from .validation import (
     validate_dimension_consistency,
     validate_mesh_identifier_uniqueness
 )
-from .config import STRICT_MODE, ENABLE_LOGGING, LOG_FILE
+from . import config
 
 # Configure logger
 logger = logging.getLogger(__name__)
-if ENABLE_LOGGING:
-    handler = logging.FileHandler(LOG_FILE)
+if config.ENABLE_LOGGING:
+    handler = logging.FileHandler(config.LOG_FILE)
     handler.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG)
@@ -27,13 +27,26 @@ from .analysis.inter_tuple_analysis import compute_inter_tuple_metrics
 
 class ConvergenceStudy:
     """
-    Orchestrates intra-tuple convergence analysis for a mesh sequence.
+    Orchestrates intra-tuple convergence analysis for a mesh sequence using a sliding window approach.
 
     This class performs tuple-wise Richardson extrapolation, GCI analysis,
     and convergence classification for each scalar parameter in a CFD or
     numerical simulation study. It validates against a predefined standard,
     and reports summary metrics such as observed order, extrapolation error,
     and asymptotic convergence indicators.
+
+    The analysis uses a **sliding window** (tuple) approach:
+    - **Intra-tuple analysis**: Within each window of `tuple_size` consecutive meshes,
+      computes Richardson extrapolation, GCI, and convergence order. The window
+      slides across the mesh sequence, creating overlapping tuples.
+    - **Inter-tuple analysis**: Compares metrics between adjacent windows to track
+      convergence trends across the entire mesh sequence.
+
+    For example, with 5 meshes [M1, M2, M3, M4, M5] and tuple_size=3:
+    - Window 1: [M1, M2, M3] → intra-tuple analysis
+    - Window 2: [M2, M3, M4] → intra-tuple analysis
+    - Window 3: [M3, M4, M5] → intra-tuple analysis
+    - Inter-tuple: Compare Window 1 vs Window 2, Window 2 vs Window 3
 
     Parameters
     ----------
@@ -43,7 +56,8 @@ class ConvergenceStudy:
         The convergence analysis standard (e.g., ASME, ISO) specifying GCI
         safety factors, asymptotic thresholds, and reporting behavior.
     tuple_size : int, optional
-        Number of meshes per tuple for local convergence analysis. Default is 3.
+        Size of the sliding window (number of meshes per tuple) for local
+        convergence analysis. Default is 3 (triplets).
 
     Attributes
     ----------
@@ -52,7 +66,7 @@ class ConvergenceStudy:
     validator : StandardValidator
         Validator with standard-specific numerical thresholds and tolerances.
     tuple_size : int
-        Number of meshes to include in each analysis tuple.
+        Size of the sliding window (number of meshes per tuple).
     results : Optional[Dict]
         Final structured report produced by the analysis.
     """
@@ -69,39 +83,50 @@ class ConvergenceStudy:
         self.validator = StandardValidator.from_standard(standard)
         self.tuple_size = tuple_size
         self.results: Optional[Dict] = None
-        if STRICT_MODE:
+        if config.STRICT_MODE:
             warnings.simplefilter("error", RuntimeWarning)
-        if ENABLE_LOGGING:
+        if config.ENABLE_LOGGING:
             logger.info(f"Initialized ConvergenceStudy with {len(self.meshes)} meshes, standard={standard.value}, tuple_size={tuple_size}")
 
     def perform_analysis(self) -> Dict:
         """
-        Execute convergence analysis across all mesh tuples and parameters.
+        Execute convergence analysis using a sliding window approach across all mesh tuples and parameters.
+
+        The analysis process:
+        1. **Intra-tuple analysis**: For each sliding window of `tuple_size` meshes,
+           computes Richardson extrapolation, GCI, and convergence metrics.
+        2. **Inter-tuple analysis**: Compares metrics between adjacent windows to track
+           convergence trends across the sequence.
 
         Returns
         -------
         Dict
             Structured report containing:
             - analysis standard identifier
-            - tuple size used
+            - tuple_size (sliding window size) used
             - mesh identifiers in the study
-            - parameter-wise convergence results per tuple
+            - refinement_ratios: Per-mesh refinement ratios
+            - parameters: Parameter-wise convergence results per tuple (window)
+              - Each parameter contains:
+                - tuples: List of results, one per sliding window
+                  - Intra-tuple metrics (order, GCI, convergence type)
+                  - Inter-tuple metrics (changes vs. previous window)
 
         Raises
         ------
         ValueError
             If mesh sequence fails standard compliance checks.
         RuntimeWarning or RuntimeError
-            If STRICT_MODE is active and numerical anomalies are detected.
+            If config.STRICT_MODE is active and numerical anomalies are detected.
         """
-        if ENABLE_LOGGING:
+        if config.ENABLE_LOGGING:
             logger.info("Starting convergence analysis")
         
         # Validate mesh consistency
         validate_mesh_identifier_uniqueness(self.meshes, strict=True)
         validate_dimension_consistency(self.meshes, strict=True)
         validate_parameter_consistency(self.meshes, strict=True)
-        if ENABLE_LOGGING:
+        if config.ENABLE_LOGGING:
             logger.debug("Mesh consistency validation passed")
         
         # Validate mesh sequence refinement ratios
@@ -110,7 +135,7 @@ class ConvergenceStudy:
             self.validator.parameters,
             strict=True
         )
-        if ENABLE_LOGGING:
+        if config.ENABLE_LOGGING:
             logger.debug(f"Refinement ratio validation passed: {len(validation_report)} pairs validated")
         
         # Compute global per-mesh refinement ratios
@@ -137,7 +162,7 @@ class ConvergenceStudy:
         }
 
         for param in self.meshes[0].parameters:
-            if ENABLE_LOGGING:
+            if config.ENABLE_LOGGING:
                 logger.info(f"Analyzing parameter: {param}")
             tuples = analyze_parameter(
                 meshes=self.meshes,
@@ -148,7 +173,7 @@ class ConvergenceStudy:
                 order_tolerance=self.validator.parameters.order_tolerance,
                 expected_order=self.validator.parameters.expected_order
             )
-            if ENABLE_LOGGING:
+            if config.ENABLE_LOGGING:
                 valid_tuples = [t for t in tuples if 'error' not in t]
                 logger.debug(f"Parameter {param}: {len(valid_tuples)}/{len(tuples)} tuples analyzed successfully")
             
@@ -187,6 +212,6 @@ class ConvergenceStudy:
             report["parameters"][param] = {"tuples": tuples}
 
         self.results = report
-        if ENABLE_LOGGING:
+        if config.ENABLE_LOGGING:
             logger.info("Convergence analysis completed successfully")
         return report

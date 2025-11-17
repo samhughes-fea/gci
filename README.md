@@ -35,34 +35,6 @@ For development (includes testing and formatting tools):
 pip install -e '.[dev]'
 ```
 
-## Documentation
-
-Build the documentation with MkDocs:
-
-```bash
-# Install docs dependencies first
-pip install -e '.[docs]'
-
-# Serve locally for development
-mkdocs serve
-
-# Build static HTML
-mkdocs build
-
-# Deploy to GitHub Pages (if configured)
-mkdocs gh-deploy
-```
-
-For PDF export support:
-```bash
-pip install -e '.[pdf]'
-```
-
-For documentation development:
-```bash
-pip install -e '.[docs]'
-```
-
 ## Quick Start
 
 ```python
@@ -76,8 +48,8 @@ meshes = [
     MeshData(identifier="fine", node_count=64000, parameters={"pressure": 1.15}),
 ]
 
-# Run convergence study
-study = ConvergenceStudy(meshes, standard=AnalysisStandard.ASME_VV20)
+# Run convergence study using sliding window approach (default tuple_size=3)
+study = ConvergenceStudy(meshes, standard=AnalysisStandard.ASME_VV20_2009)
 results = study.perform_analysis()
 
 # Export results
@@ -85,18 +57,15 @@ from convergence_verification_program.report import save_report
 save_report(results, "convergence_report.md")
 ```
 
-## Documentation
-
-Full documentation is available at [docs/](docs/).
-
-To build documentation locally:
+### Using the CLI
 
 ```bash
-pip install -e '.[docs]'
-mkdocs serve
-```
+# Analyze mesh data from JSON file
+converge-checker --input meshes.json --standard ASME --output report.md
 
-Then visit http://127.0.0.1:8000
+# Generate plots and PDF report
+converge-checker --input meshes.json --standard ASME --format pdf --plots
+```
 
 ## License
 

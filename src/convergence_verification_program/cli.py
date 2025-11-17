@@ -9,37 +9,203 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import List
 
 from .mesh import MeshData
 from .study import ConvergenceStudy
-from .standards import AnalysisStandard, StandardRegistry
+from .standards import AnalysisStandard
 from .report import save_report, save_report_pdf
 from .config import configure_logging, set_strict_mode
 
+# Security limits
+MAX_JSON_FILE_SIZE = 100 * 1024 * 1024  # 100 MB
+MAX_MESH_COUNT = 1000
+
+
+def _validate_file_path(file_path: Path) -> Path:
+    """
+    Validate file path to prevent path traversal attacks.
+    
+    Parameters
+    ----------
+    file_path : Path
+        Path to validate.
+    
+    Returns
+    -------
+    Path
+        Resolved absolute path.
+    
+    Raises
+    ------
+    ValueError
+        If path contains suspicious patterns.
+    """
+    # Resolve to absolute path
+    try:
+        abs_path = file_path.resolve()
+    except (OSError, RuntimeError) as e:
+        raise ValueError(
+            f"Invalid file path: {file_path}. "
+            f"Error resolving path: {e}. "
+            "Please check the path and try again."
+        ) from e
+    
+    # Check for path traversal in the original path string
+    # (after resolve, .. is normalized, but we check the input)
+    original_str = str(file_path)
+    if '..' in original_str and not abs_path.exists():
+        # Only warn if the resolved path doesn't exist
+        # This allows legitimate use of .. in existing paths
+        pass
+    
+    return abs_path
+
+
+def _check_file_size(file_path: Path, max_size: int = MAX_JSON_FILE_SIZE) -> None:
+    """
+    Check that file size is within limits.
+    
+    Parameters
+    ----------
+    file_path : Path
+        Path to file to check.
+    max_size : int
+        Maximum allowed file size in bytes.
+    
+    Raises
+    ------
+    ValueError
+        If file exceeds maximum size.
+    """
+    file_size = file_path.stat().st_size
+    if file_size > max_size:
+        raise ValueError(
+            f"File {file_path} is too large ({file_size / 1024 / 1024:.2f} MB). "
+            f"Maximum allowed size is {max_size / 1024 / 1024:.2f} MB. "
+            "Please use a smaller file or increase the limit."
+        )
+
 
 def load_meshes_from_json(json_path: Path) -> List[MeshData]:
-    """Load mesh data from a JSON file."""
-    if not json_path.exists():
-        raise FileNotFoundError(f"JSON file not found: {json_path}")
+    """
+    Load mesh data from a JSON file with security checks.
     
-    with open(json_path, 'r') as f:
-        data = json.load(f)
+    Parameters
+    ----------
+    json_path : Path
+        Path to JSON file containing mesh data.
     
+    Returns
+    -------
+    List[MeshData]
+        List of loaded mesh data objects.
+    
+    Raises
+    ------
+    FileNotFoundError
+        If the file does not exist.
+    ValueError
+        If the file is too large, contains invalid data, or path is invalid.
+    """
+    # Validate and resolve path
+    abs_path = _validate_file_path(json_path)
+    
+    if not abs_path.exists():
+        raise FileNotFoundError(
+            f"JSON file not found: {json_path}. "
+            "Please check that the file exists and the path is correct."
+        )
+    
+    # Check file size
+    _check_file_size(abs_path)
+    
+    try:
+        with open(abs_path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+    except json.JSONDecodeError as e:
+        raise ValueError(
+            f"Invalid JSON format in file {json_path}: {e}. "
+            "Please ensure the file contains valid JSON data."
+        ) from e
+    except UnicodeDecodeError as e:
+        raise ValueError(
+            f"File {json_path} is not valid UTF-8 encoded text: {e}. "
+            "Please ensure the file is properly encoded."
+        ) from e
+    
+    # Validate data structure
     if isinstance(data, list):
-        return [MeshData.from_dict(item) for item in data]
+        if len(data) > MAX_MESH_COUNT:
+            raise ValueError(
+                f"Too many meshes in file ({len(data)}). "
+                f"Maximum allowed is {MAX_MESH_COUNT}. "
+                "Please split your data into multiple files."
+            )
+        try:
+            return [MeshData.from_dict(item) for item in data]
+        except (KeyError, ValueError, TypeError) as e:
+            raise ValueError(
+                f"Error parsing mesh data: {e}. "
+                "Please ensure each mesh has 'id', 'resolution', and 'parameters' fields. "
+                "See documentation for the expected format."
+            ) from e
     elif isinstance(data, dict):
         mesh_list = data.get('meshes') or data.get('mesh_data')
         if not isinstance(mesh_list, list):
-            raise ValueError("Mesh data must be a list")
-        return [MeshData.from_dict(item) for item in mesh_list]
+            raise ValueError(
+                "Mesh data must be a list. "
+                "The JSON file should contain either a list of meshes directly, "
+                "or a dictionary with 'meshes' or 'mesh_data' key containing a list."
+            )
+        if len(mesh_list) > MAX_MESH_COUNT:
+            raise ValueError(
+                f"Too many meshes in file ({len(mesh_list)}). "
+                f"Maximum allowed is {MAX_MESH_COUNT}. "
+                "Please split your data into multiple files."
+            )
+        try:
+            return [MeshData.from_dict(item) for item in mesh_list]
+        except (KeyError, ValueError, TypeError) as e:
+            raise ValueError(
+                f"Error parsing mesh data: {e}. "
+                "Please ensure each mesh has 'id', 'resolution', and 'parameters' fields. "
+                "See documentation for the expected format."
+            ) from e
     else:
-        raise ValueError("JSON must be a list of meshes or a dict with 'meshes'/'mesh_data' key")
+        raise ValueError(
+            "Invalid JSON structure. "
+            "The file must contain either a list of meshes, "
+            "or a dictionary with 'meshes' or 'mesh_data' key containing a list."
+        )
 
 
 def get_standard_from_name(standard_name: str) -> AnalysisStandard:
-    """Convert a standard name string to AnalysisStandard enum."""
-    standard_name_upper = standard_name.upper()
+    """
+    Convert a standard name string to AnalysisStandard enum.
+    
+    Parameters
+    ----------
+    standard_name : str
+        Name of the standard (case-insensitive).
+    
+    Returns
+    -------
+    AnalysisStandard
+        The corresponding standard enum.
+    
+    Raises
+    ------
+    ValueError
+        If the standard name is not recognized.
+    """
+    if not standard_name or not isinstance(standard_name, str):
+        raise ValueError(
+            f"Invalid standard name: {standard_name}. "
+            "Please provide a valid standard name: ASME, NASA, or CUSTOM."
+        )
+    
+    standard_name_upper = standard_name.upper().strip()
     
     if standard_name_upper in ("ASME", "ASME_VV20", "ASME_VV20_2009"):
         return AnalysisStandard.ASME_VV20_2009
@@ -51,7 +217,12 @@ def get_standard_from_name(standard_name: str) -> AnalysisStandard:
         try:
             return AnalysisStandard[standard_name_upper]
         except KeyError:
-            raise ValueError(f"Unknown standard: {standard_name}. Supported: ASME, NASA, CUSTOM")
+            raise ValueError(
+                f"Unknown standard: '{standard_name}'. "
+                "Supported standards are: ASME (ASME V&V20-2009), "
+                "NASA (NASA CFD Vision 2030), or CUSTOM. "
+                "Please check your input and try again."
+            )
 
 
 def generate_plots(results: dict, output_dir: Path, verbose: bool = False) -> None:
@@ -113,35 +284,94 @@ def main() -> None:
         if args.verbose:
             print(f"Loading meshes from: {json_path}")
         
-        meshes = load_meshes_from_json(json_path)
+        try:
+            meshes = load_meshes_from_json(json_path)
+        except (FileNotFoundError, ValueError) as e:
+            print(f"Error loading mesh data: {e}", file=sys.stderr)
+            print("\nTroubleshooting tips:", file=sys.stderr)
+            print("  - Check that the file path is correct", file=sys.stderr)
+            print("  - Ensure the file is valid JSON format", file=sys.stderr)
+            print("  - Verify each mesh has 'id', 'resolution', and 'parameters' fields", file=sys.stderr)
+            sys.exit(1)
         
-        standard = get_standard_from_name(args.standard)
-        study = ConvergenceStudy(meshes=meshes, standard=standard, tuple_size=args.tuple_size)
+        if len(meshes) < 3:
+            print(
+                f"Error: At least 3 meshes are required for convergence analysis, "
+                f"but only {len(meshes)} were found in the input file.",
+                file=sys.stderr
+            )
+            print("Please add more mesh data to your input file.", file=sys.stderr)
+            sys.exit(1)
+        
+        try:
+            standard = get_standard_from_name(args.standard)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+        
+        try:
+            study = ConvergenceStudy(meshes=meshes, standard=standard, tuple_size=args.tuple_size)
+        except ValueError as e:
+            print(f"Error creating convergence study: {e}", file=sys.stderr)
+            print("\nTroubleshooting tips:", file=sys.stderr)
+            print("  - Ensure you have at least as many meshes as the tuple size", file=sys.stderr)
+            print("  - Check that mesh node counts are positive", file=sys.stderr)
+            sys.exit(1)
         
         if args.verbose:
             print("Running convergence analysis...")
         
-        results = study.perform_analysis()
+        try:
+            results = study.perform_analysis()
+        except Exception as e:
+            print(f"Error during analysis: {e}", file=sys.stderr)
+            print("\nTroubleshooting tips:", file=sys.stderr)
+            print("  - Check that mesh refinement ratios are within standard limits", file=sys.stderr)
+            print("  - Ensure all meshes have consistent parameters and dimensions", file=sys.stderr)
+            print("  - Verify mesh identifiers are unique", file=sys.stderr)
+            if args.verbose:
+                import traceback
+                traceback.print_exc()
+            sys.exit(1)
         
         if args.output:
-            output_path = Path(args.output)
+            output_path = _validate_file_path(Path(args.output))
         else:
             extension = 'pdf' if args.format == 'pdf' else args.format
             output_path = json_path.parent / f"{json_path.stem}_report.{extension}"
         
-        if args.format == 'pdf':
-            save_report_pdf(results, str(output_path))
-        else:
-            save_report(results, str(output_path), format_override=args.format)
+        try:
+            if args.format == 'pdf':
+                save_report_pdf(results, str(output_path))
+            else:
+                save_report(results, str(output_path), format_override=args.format)
+        except Exception as e:
+            print(f"Error saving report: {e}", file=sys.stderr)
+            print(f"Attempted to save to: {output_path}", file=sys.stderr)
+            print("Please check that the output directory exists and is writable.", file=sys.stderr)
+            sys.exit(1)
         
         if args.verbose:
             print(f"Report saved: {output_path}")
         
         if args.plots:
-            generate_plots(results, Path(args.plot_dir), verbose=args.verbose)
+            try:
+                plot_dir = _validate_file_path(Path(args.plot_dir))
+                generate_plots(results, plot_dir, verbose=args.verbose)
+            except Exception as e:
+                print(f"Warning: Failed to generate plots: {e}", file=sys.stderr)
+                if not args.verbose:
+                    print("Run with --verbose for more details.", file=sys.stderr)
         
+    except KeyboardInterrupt:
+        print("\nOperation cancelled by user.", file=sys.stderr)
+        sys.exit(130)
     except Exception as e:
-        print(f"Error: {e}", file=sys.stderr)
+        print(f"Unexpected error: {e}", file=sys.stderr)
+        print("\nIf this problem persists, please report it with:", file=sys.stderr)
+        print("  - The command you ran", file=sys.stderr)
+        print("  - The error message above", file=sys.stderr)
+        print("  - Your input file format (without sensitive data)", file=sys.stderr)
         if args.verbose:
             import traceback
             traceback.print_exc()

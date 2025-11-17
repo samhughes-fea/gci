@@ -19,7 +19,7 @@ from .config import configure_logging, set_strict_mode
 
 __all__ = [
     "ConvergenceStudy",
-    "MeshData", 
+    "MeshData",
     "AnalysisStandard",
     "configure_logging",
     "set_strict_mode"

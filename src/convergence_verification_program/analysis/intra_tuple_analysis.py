@@ -1,6 +1,6 @@
 # src\convergence_verification_program\study\intra_tuple_analysis.py
 
-from typing import List, Dict, Tuple
+from typing import List, Dict, Optional
 import numpy as np
 
 from ..mesh import MeshData
@@ -53,10 +53,24 @@ def analyze_parameter(
     tuple_size: int,
     safety_factor: float,
     asymptotic_ratio: float,
-    order_tolerance: float = 0.1
+    order_tolerance: float = 0.1,
+    expected_order: Optional[float] = None
 ) -> List[Dict]:
     """
-    Analyze convergence behavior of a given parameter across all mesh tuples.
+    Analyze convergence behavior of a given parameter using a sliding window (tuple) approach.
+
+    This function performs **intra-tuple analysis** by sliding a window of `tuple_size` meshes
+    across the mesh sequence. For each window position, it computes:
+    - Richardson extrapolation (Romberg table)
+    - Grid Convergence Index (GCI)
+    - Observed order of convergence
+    - Convergence classification (asymptotic, oscillatory, uncertain)
+
+    The sliding window creates overlapping tuples. For example, with tuple_size=3:
+    - Window 1: meshes[0:3] → analysis
+    - Window 2: meshes[1:4] → analysis
+    - Window 3: meshes[2:5] → analysis
+    - etc.
 
     Parameters
     ----------
@@ -65,16 +79,29 @@ def analyze_parameter(
     parameter : str
         Parameter to analyze (e.g., velocity, pressure).
     tuple_size : int
-        Number of meshes to include per analysis tuple.
+        Size of the sliding window (number of meshes per tuple). Typically 3 for
+        triplets (coarse, medium, fine).
     safety_factor : float
-        Safety factor used in GCI estimation.
+        Safety factor used in GCI estimation (e.g., 1.25 for ASME V&V20-2009).
     asymptotic_ratio : float
-        Ratio threshold used to detect asymptotic convergence.
+        Ratio threshold used to detect asymptotic convergence (e.g., 0.3 for ASME).
+    order_tolerance : float, optional
+        Tolerance for deviation from nearest integer order (default: 0.1).
+    expected_order : float, optional
+        Expected order of convergence (e.g., 2.0 for second-order scheme).
+        If provided, validates observed order against expected.
 
     Returns
     -------
     List[Dict]
-        List of dictionaries containing convergence results per mesh tuple.
+        List of dictionaries containing convergence results per mesh tuple (window).
+        Each dictionary includes:
+        - mesh_tuple: List of mesh identifiers in this window
+        - refinement_ratios: Refinement ratios between consecutive meshes
+        - order_finest_pair: Observed order from finest mesh pair
+        - gci_finest_pair: GCI from finest mesh pair
+        - convergence_type: Classification (asymptotic, oscillatory, uncertain)
+        - And other convergence metrics
     """
     n = tuple_size
     results: List[Dict] = []
@@ -149,6 +176,19 @@ def analyze_parameter(
 
         # Calculate errors from abs_extrapolation_error at level 1
         errors = abs_err[1, :n-1].tolist() if n > 1 else []
+
+        # Convert error arrays to dictionaries
+        abs_err_dict = {}
+        rel_err_dict = {}
+        gci_lower_dict = {}
+        gci_upper_dict = {}
+        for level in range(n):
+            if level < abs_err.shape[0] and n - level > 0:
+                abs_err_dict[level] = abs_err[level, :n-level].tolist() if n - level > 0 else []
+                rel_err_dict[level] = rel_err[level, :n-level].tolist() if n - level > 0 else []
+            if level < gci_lower.shape[0] and n - level > 0:
+                gci_lower_dict[level] = gci_lower[level, :n-level].tolist() if n - level > 0 else []
+                gci_upper_dict[level] = gci_upper[level, :n-level].tolist() if n - level > 0 else []
 
         # Validate against expected order if provided
         order_validation = None

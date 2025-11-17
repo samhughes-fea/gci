@@ -1,2 +1,0 @@
-[console_scripts]
-converge-checker = convergence_verification_program.cli:main
