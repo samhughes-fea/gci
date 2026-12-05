@@ -7,23 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### Changed
 
 - The repository is now `samhughes-fea/gci`, and the package, import name and
   command line follow it: `pip install "gci @ git+https://github.com/samhughes-fea/gci@vX.Y.Z"`,
   `import gci` and `gci --input ...` (they were `convergence_verification_program` and
   `converge-checker`). The three-mesh module is `gci.three_mesh`; its names are
-  also exported from `gci` itself. No release used the old names, so there is no alias.
-
-### Fixed
-
-- `__email__` names the maintainer's current address, and the docs site and
-  changelog links point at this repository's owner (`samhughes-fea`).
-
-## [0.2.0] - 2026-12-05
-
-### Changed
-
+  also exported from `gci` itself. No release used the old names, so there is no alias (#10).
 - The repository follows the suite's development standard: the shared `tests.yml`
   (ruff, mypy, the suite on Python 3.11 to 3.13, the wheel alone and the examples),
   `release.yml`, CodeQL, labels, issue and pull request templates, `AGENTS.md`,
@@ -35,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `__email__` names the maintainer's current address, and the docs site and
+  changelog links point at this repository's owner (`samhughes-fea`) (#9).
 - **Observed order of convergence**: v0.1.0 took the order from one pair of meshes as
   `log|phi_i - phi_j| / log r`, which depends on the units of the result (a clean
   second-order sequence gave p = -9.06, or 0.91 when scaled by 1000) and made every GCI,
