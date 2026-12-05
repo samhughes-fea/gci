@@ -1,4 +1,4 @@
-# src\convergence_verification_program\exceptions.py
+# src\gci\exceptions.py
 
 from typing import Optional
 

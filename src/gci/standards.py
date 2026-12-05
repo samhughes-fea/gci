@@ -1,4 +1,4 @@
-# src\convergence_verification_program\standards.py
+# src\gci\standards.py
 
 from enum import Enum
 from dataclasses import dataclass

@@ -1,5 +1,5 @@
 """
-Convergence Verification Program
+gci: grid convergence index and observed order
 
 A comprehensive toolkit for verifying numerical convergence in CFD and other
 computational simulations. Supports Richardson extrapolation, GCI analysis,
@@ -16,7 +16,7 @@ from .study import ConvergenceStudy  # This imports from study.py, not study/ di
 from .mesh import MeshData
 from .standards import AnalysisStandard
 from .config import configure_logging, set_strict_mode
-from .gci import GCIResult, grid_convergence_index, observed_order
+from .three_mesh import GCIResult, grid_convergence_index, observed_order
 
 __all__ = [
     "ConvergenceStudy",

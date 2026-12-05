@@ -1,7 +1,7 @@
-# src\convergence_verification_program\config.py
+# src\gci\config.py
 
 """
-Global configuration for convergence verification program.
+Global configuration for gci.
 
 This module centralizes shared runtime settings like strictness,
 verbosity, and numerical tolerances. It can be imported anywhere

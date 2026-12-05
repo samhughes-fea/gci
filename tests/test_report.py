@@ -2,8 +2,8 @@
 Tests for report.py.
 """
 
-from convergence_verification_program import ConvergenceStudy, MeshData, AnalysisStandard
-from convergence_verification_program.report import export_report
+from gci import ConvergenceStudy, MeshData, AnalysisStandard
+from gci.report import export_report
 
 
 def _results():

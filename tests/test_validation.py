@@ -4,14 +4,14 @@ Tests for validation.py module.
 
 import pytest
 
-from convergence_verification_program.mesh import MeshData
-from convergence_verification_program.validation import (
+from gci.mesh import MeshData
+from gci.validation import (
     validate_mesh_sequence,
     validate_parameter_consistency,
     validate_dimension_consistency,
     validate_mesh_identifier_uniqueness,
 )
-from convergence_verification_program.exceptions import (
+from gci.exceptions import (
     InvalidRefinementSequenceError,
     InvalidMeshParameterError,
 )
@@ -37,8 +37,8 @@ class TestValidateMeshSequence:
 
     def test_invalid_refinement_ratio(self, asme_standard_params):
         """Test that out-of-bounds refinement ratio fails validation."""
-        from convergence_verification_program.config import set_strict_mode
-        from convergence_verification_program import config
+        from gci.config import set_strict_mode
+        from gci import config
 
         original_strict = config.STRICT_MODE
         try:
@@ -95,8 +95,8 @@ class TestValidateParameterConsistency:
 
     def test_inconsistent_parameters_non_strict(self, invalid_meshes):
         """Test that non-strict mode doesn't raise when STRICT_MODE is False."""
-        from convergence_verification_program.config import set_strict_mode
-        from convergence_verification_program import config
+        from gci.config import set_strict_mode
+        from gci import config
 
         original_strict = config.STRICT_MODE
         try:
@@ -159,8 +159,8 @@ class TestValidateMeshIdentifierUniqueness:
 
     def test_duplicate_identifiers_non_strict(self):
         """Test that non-strict mode doesn't raise when STRICT_MODE is False."""
-        from convergence_verification_program.config import set_strict_mode
-        from convergence_verification_program import config
+        from gci.config import set_strict_mode
+        from gci import config
 
         original_strict = config.STRICT_MODE
         try:

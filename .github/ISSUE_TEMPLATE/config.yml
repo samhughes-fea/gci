@@ -2,8 +2,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Documentation
-    url: https://samhughes-fea.github.io/convergence_verification_program/
+    url: https://samhughes-fea.github.io/gci/
     about: Manual and API reference.
   - name: Security report
-    url: https://github.com/samhughes-fea/convergence_verification_program/security/advisories/new
+    url: https://github.com/samhughes-fea/gci/security/advisories/new
     about: Report a vulnerability privately.

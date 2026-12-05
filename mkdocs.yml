@@ -1,10 +1,10 @@
-site_name: Convergence Verification Program
+site_name: gci
 site_description: A modular toolkit for analyzing grid convergence and numerical uncertainty
 site_author: Sam Hughes
-site_url: https://samhughes-fea.github.io/convergence_verification_program/
+site_url: https://samhughes-fea.github.io/gci/
 
-repo_name: convergence_verification_program
-repo_url: https://github.com/samhughes-fea/convergence_verification_program
+repo_name: gci
+repo_url: https://github.com/samhughes-fea/gci
 
 theme:
   name: material

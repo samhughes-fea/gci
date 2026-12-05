@@ -6,7 +6,7 @@ import sys
 import time
 
 import pytest
-from convergence_verification_program import ConvergenceStudy, MeshData, AnalysisStandard
+from gci import ConvergenceStudy, MeshData, AnalysisStandard
 
 
 class TestPerformance:

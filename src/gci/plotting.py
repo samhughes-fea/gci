@@ -1,5 +1,5 @@
 """
-Plotting module for convergence verification program.
+Plotting module for gci.
 
 This module provides visualization functions for convergence analysis results,
 including GCI evolution, order evolution, and error evolution plots.

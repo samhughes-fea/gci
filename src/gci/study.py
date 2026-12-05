@@ -1,4 +1,4 @@
-# src\convergence_verification_program\study.py
+# src\gci\study.py
 
 from typing import List, Dict, Optional
 import warnings

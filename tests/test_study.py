@@ -4,10 +4,10 @@ Tests for study.py module.
 
 import pytest
 
-from convergence_verification_program.study import ConvergenceStudy
-from convergence_verification_program.mesh import MeshData
-from convergence_verification_program.standards import AnalysisStandard
-from convergence_verification_program.exceptions import InvalidRefinementSequenceError
+from gci.study import ConvergenceStudy
+from gci.mesh import MeshData
+from gci.standards import AnalysisStandard
+from gci.exceptions import InvalidRefinementSequenceError
 
 
 class TestConvergenceStudy:

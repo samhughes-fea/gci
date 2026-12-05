@@ -1,5 +1,5 @@
 [project]
-name = "convergence_verification_program"
+name = "gci"
 dynamic = ["version"]
 description = "A modular toolkit for convergence verification and uncertainty quantification."
 authors = [
@@ -43,30 +43,30 @@ dev = [
     "twine>=5",
 ]
 all = [
-    "convergence_verification_program[pdf,docs,dev]",
+    "gci[pdf,docs,dev]",
 ]
 
 [project.scripts]
-converge-checker = "convergence_verification_program.cli:main"
+gci = "gci.cli:main"
 
 [project.urls]
-Repository = "https://github.com/samhughes-fea/convergence_verification_program"
-Documentation = "https://github.com/samhughes-fea/convergence_verification_program#readme"
-Issues = "https://github.com/samhughes-fea/convergence_verification_program/issues"
-Changelog = "https://github.com/samhughes-fea/convergence_verification_program/blob/main/CHANGELOG.md"
+Repository = "https://github.com/samhughes-fea/gci"
+Documentation = "https://github.com/samhughes-fea/gci#readme"
+Issues = "https://github.com/samhughes-fea/gci/issues"
+Changelog = "https://github.com/samhughes-fea/gci/blob/main/CHANGELOG.md"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
 
 [tool.setuptools.dynamic]
-version = { attr = "convergence_verification_program.__version__" }
+version = { attr = "gci.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["convergence_verification_program*"]
+include = ["gci*"]
 
 [tool.setuptools.package-data]
-convergence_verification_program = ["py.typed"]
+gci = ["py.typed"]
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -116,7 +116,7 @@ select = ["E9", "F"]
 
 [tool.mypy]
 # Typing levels: https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/typing.md
-files = ["src/convergence_verification_program"]
+files = ["src/gci"]
 python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
