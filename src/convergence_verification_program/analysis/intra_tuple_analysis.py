@@ -13,39 +13,46 @@ from ..local_intra_tuple_convergence_utils import (
     build_level_flags,
     build_gci_ratio_table,
     build_extrapolation_bounds,
-    build_gci_confidence_bounds
+    build_gci_confidence_bounds,
+    build_asymptotic_ratios,
 )
 
 def classify_convergence_type(
     asymptotic: bool,
     sign_flip: bool,
     order: float,
-    order_tol: float
+    order_tol: float,
+    expected_order: Optional[float] = None
 ) -> str:
     """
-    Classify convergence based on asymptotic trend, oscillation, and order agreement.
+    Classify convergence from the asymptotic-range check, oscillation and order.
 
     Parameters
     ----------
     asymptotic : bool
-        True if GCI ratio indicates asymptotic convergence.
+        True if the asymptotic-range ratio GCI_32 / (r21^p GCI_21) is close to 1.
     sign_flip : bool
-        True if sign change observed between solution differences.
+        True if the solution differences change sign (oscillatory convergence).
     order : float
-        Observed convergence order.
+        Observed (apparent) order of convergence.
     order_tol : float
-        Tolerance for deviation from nearest integer order.
+        Allowed deviation of the observed order from `expected_order`.
+    expected_order : float, optional
+        Formal order of the scheme. If given, the observed order must also be
+        within `order_tol` of it for the result to count as asymptotic.
 
     Returns
     -------
     str
         One of 'asymptotic', 'oscillatory', or 'uncertain'.
     """
-    if asymptotic and not sign_flip and abs(order - round(order)) < order_tol:
-        return "asymptotic"
     if sign_flip:
         return "oscillatory"
-    return "uncertain"
+    if not asymptotic or not np.isfinite(order):
+        return "uncertain"
+    if expected_order is not None and abs(order - expected_order) > order_tol:
+        return "uncertain"
+    return "asymptotic"
 
 def analyze_parameter(
     meshes: List[MeshData],
@@ -84,7 +91,8 @@ def analyze_parameter(
     safety_factor : float
         Safety factor used in GCI estimation (e.g., 1.25 for ASME V&V20-2009).
     asymptotic_ratio : float
-        Ratio threshold used to detect asymptotic convergence (e.g., 0.3 for ASME).
+        Allowed deviation from 1 of the asymptotic-range ratio
+        GCI_32 / (r21^p GCI_21) (e.g., 0.3 for ASME accepts 0.7 to 1.3).
     order_tolerance : float, optional
         Tolerance for deviation from nearest integer order (default: 0.1).
     expected_order : float, optional
@@ -133,25 +141,27 @@ def analyze_parameter(
         abs_err, rel_err = build_extrapolation_bounds(R)
         gci_lower, gci_upper = build_gci_confidence_bounds(R, GCI)
 
-        monotonic_flags, signflip_flags, asymp_flags = {}, {}, {}
+        monotonic_flags, signflip_flags, asymp_flags, asymp_ratios = {}, {}, {}, {}
         overall_asymptotic = False
         overall_signflip = False
         for lvl in range(1, n):
             diffs = R[lvl-1, :n-lvl] - R[lvl-1, 1:n-lvl+1]
-            gci_vals = GCI[lvl, :n-lvl]
-            mono, sf, asym = build_level_flags(diffs, gci_vals, asymptotic_ratio)
+            ratios = build_asymptotic_ratios(R[lvl-1, :n-lvl+1], r)
+            mono, sf, asym = build_level_flags(diffs, ratios, asymptotic_ratio)
+            asymp_ratios[lvl] = ratios.tolist()
             monotonic_flags[lvl] = mono
             signflip_flags[lvl] = sf
             asymp_flags[lvl] = asym
             # Aggregate flags for overall classification
-            if asym:
-                overall_asymptotic = True
-            if sf:
-                overall_signflip = True
+            # Level 1 (the raw solutions) decides the classification
+            if lvl == 1:
+                overall_asymptotic = asym
+                overall_signflip = sf
 
         lvl = 1
         order_fp = p[lvl, n-lvl-1]
-        order_avg = float(np.nanmean(p[lvl, :n-lvl]))
+        orders = p[lvl, :n-lvl]
+        order_avg = float(np.mean(orders[np.isfinite(orders)])) if np.any(np.isfinite(orders)) else float('nan')
         gci_fp = GCI[lvl, n-lvl-1]
         gci_start = GCI[lvl, 0]
         global_gci = float(safe_division(gci_fp, gci_start)) if gci_start and np.isfinite(gci_start) else None
@@ -160,8 +170,17 @@ def analyze_parameter(
         convergence_type = classify_convergence_type(
             asymptotic=overall_asymptotic,
             sign_flip=overall_signflip,
-            order=order_fp if np.isfinite(order_fp) else 0.0,
-            order_tol=order_tolerance
+            order=order_fp,
+            order_tol=order_tolerance,
+            expected_order=expected_order
+        )
+
+        # Richardson-extrapolated value and its error for the finest pair
+        phi_fine = R[0, n-1]
+        phi_ext = R[lvl, n-lvl-1]
+        e_ext = (
+            abs((phi_ext - phi_fine) / phi_ext)
+            if np.isfinite(phi_ext) and phi_ext != 0 else float('nan')
         )
 
         # Convert arrays to lists and create dictionary structure for report
@@ -220,6 +239,9 @@ def analyze_parameter(
             "monotonic_table": monotonic_flags,
             "signflip_table": signflip_flags,
             "asymptotic_table": asymp_flags,
+            "asymptotic_ratio_table": asymp_ratios,
+            "extrapolated_value": float(phi_ext) if np.isfinite(phi_ext) else float('nan'),
+            "extrapolated_rel_error": float(e_ext),
             "convergence_type": convergence_type,
             "order_validation": order_validation,
         })

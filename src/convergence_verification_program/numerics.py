@@ -148,29 +148,110 @@ def calculate_refinement_ratio(
     ratio = (f / c) ** (1.0 / dim)
     return ratio.item() if ratio.shape == () else ratio
 
-def compute_local_order(Ei: float, Ej: float, r: float, eps: float = 1e-12) -> float:
+def compute_apparent_order(
+    phi_coarse: float,
+    phi_medium: float,
+    phi_fine: float,
+    r_coarse: float,
+    r_fine: float,
+    eps: float = 1e-12,
+    tol: float = 1e-10,
+    max_iter: int = 500,
+) -> float:
     """
-    Estimate the observed order of convergence between two mesh levels.
+    Apparent order of convergence from three solutions (Celik et al. 2008, Eq. 3).
+
+    Solves
+
+        p = |ln|e32/e21| + q(p)| / ln(r21),
+        q(p) = ln((r21^p - s) / (r32^p - s)),  s = sign(e32/e21),
+
+    by fixed-point iteration, where e21 = phi_medium - phi_fine and
+    e32 = phi_coarse - phi_medium. Non-constant refinement ratios and
+    oscillatory convergence (s = -1) are handled as in the reference.
 
     Parameters
     ----------
-    Ei : float
-        Solution on coarser mesh.
-    Ej : float
-        Solution on finer mesh.
-    r : float
-        Local refinement ratio.
+    phi_coarse, phi_medium, phi_fine : float
+        Solutions on the coarse, medium and fine meshes (phi_3, phi_2, phi_1).
+    r_coarse : float
+        Refinement ratio between the coarse and medium meshes (r32 > 1).
+    r_fine : float
+        Refinement ratio between the medium and fine meshes (r21 > 1).
     eps : float, optional
-        Threshold for difference magnitude (default: 1e-12).
+        Changes smaller than this are treated as zero (default: 1e-12).
+    tol, max_iter : optional
+        Convergence tolerance and iteration limit of the fixed-point solve.
 
     Returns
     -------
     float
-        Observed order `p`, or NaN if invalid.
+        Apparent order p, or NaN if it cannot be determined (zero change
+        between meshes, ratios not above 1, or the iteration does not converge).
+
+    References
+    ----------
+    Celik, I. B., Ghia, U., Roache, P. J. and Freitas, C. J. (2008).
+    Procedure for estimation and reporting of uncertainty due to discretization
+    in CFD applications. J. Fluids Eng. 130(7), 078001.
     """
-    if r > 0 and abs(Ei - Ej) > eps:
-        return safe_log(abs(Ei - Ej), eps) / safe_log(r, eps)
+    values = (phi_coarse, phi_medium, phi_fine, r_coarse, r_fine)
+    if not all(np.isfinite(v) for v in values):
+        return np.nan
+    if r_coarse <= 1.0 or r_fine <= 1.0:
+        return np.nan
+    e21 = phi_medium - phi_fine
+    e32 = phi_coarse - phi_medium
+    if abs(e21) < eps or abs(e32) < eps:
+        return np.nan
+    ratio = e32 / e21
+    s = 1.0 if ratio > 0 else -1.0
+    log_ratio = np.log(abs(ratio))
+    ln_r21 = np.log(r_fine)
+    p = abs(log_ratio) / ln_r21
+    for _ in range(max_iter):
+        num = r_fine**p - s
+        den = r_coarse**p - s
+        if num <= 0 or den <= 0:
+            return np.nan
+        p_new = abs(log_ratio + np.log(num / den)) / ln_r21
+        if abs(p_new - p) < tol:
+            return float(p_new)
+        p = p_new
     return np.nan
+
+
+def compute_asymptotic_range_ratio(
+    phi_coarse: float,
+    phi_medium: float,
+    phi_fine: float,
+    r_coarse: float,
+    r_fine: float,
+    p: float,
+) -> float:
+    """
+    Asymptotic-range check GCI_32 / (r21^p * GCI_21) (Roache 1998).
+
+    The safety factor cancels. A value close to 1 indicates the three
+    solutions are in the asymptotic range of convergence.
+
+    Returns
+    -------
+    float
+        The ratio, or NaN if it cannot be evaluated.
+    """
+    if not np.isfinite(p) or p <= 0:
+        return np.nan
+    if phi_medium == 0 or phi_fine == 0:
+        return np.nan
+    e32 = abs((phi_coarse - phi_medium) / phi_medium)
+    e21 = abs((phi_medium - phi_fine) / phi_fine)
+    gci32 = e32 / (r_coarse**p - 1)
+    gci21 = e21 / (r_fine**p - 1)
+    if gci21 == 0:
+        return np.nan
+    return float(gci32 / (r_fine**p * gci21))
+
 
 def compute_relative_difference(a: float, b: float, eps: float = 1e-12) -> float:
     """
@@ -230,6 +311,8 @@ def compute_gci(safety_factor: float, rel_error: float, r: float, p: float) -> f
     float
         GCI as a percentage, or NaN if denominator is invalid.
     """
+    if not np.isfinite(p) or not np.isfinite(r):
+        return np.nan
     denom = r ** p - 1
     if denom == 0:
         return np.nan

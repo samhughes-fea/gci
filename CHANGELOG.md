@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- Observed order now uses three solutions (Celik et al. 2008, Eq. 3) instead of
+  ln|φi − φj| / ln r from a single pair, which gave negative orders and GCIs.
+  `compute_local_order` is replaced by `compute_apparent_order`.
+- Asymptotic-range check is now GCI_32 / (r21^p GCI_21) ≈ 1; `asymptotic_ratio`
+  is the allowed deviation from 1.
+- Classification no longer requires a near-integer order; it checks against
+  `expected_order` when given.
+
+### Added
+- `extrapolated_value`, `extrapolated_rel_error` and `asymptotic_ratio_table`
+  in each tuple result.
+- Tests against the Celik et al. Table 1 worked examples.
+
 ## [0.1.0] - 2024-11-17
 
 ### Added

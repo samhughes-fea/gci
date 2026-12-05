@@ -67,6 +67,28 @@ converge-checker --input meshes.json --standard ASME --output report.md
 converge-checker --input meshes.json --standard ASME --format pdf --plots
 ```
 
+## Method
+
+Each window of three meshes (coarse 3, medium 2, fine 1) follows the procedure
+of Celik et al. (2008), "Procedure for estimation and reporting of uncertainty
+due to discretization in CFD applications", J. Fluids Eng. 130(7), 078001:
+
+- **Apparent order** p from all three solutions (Eq. 3), solved by fixed-point
+  iteration. Non-constant refinement ratios and oscillatory convergence are
+  handled.
+- **Richardson extrapolation** φ_ext = φ1 + (φ1 − φ2) / (r21^p − 1), and its
+  relative error e_ext (`extrapolated_value`, `extrapolated_rel_error`).
+- **GCI** = Fs · e_a / (r21^p − 1), with e_a = |(φ1 − φ2) / φ1| (`gci_finest_pair`,
+  in percent).
+- **Asymptotic-range check** GCI_32 / (r21^p · GCI_21), which should be close
+  to 1 (`asymptotic_ratio_table`). The standard's `asymptotic_ratio` is the
+  allowed deviation from 1 (0.3 for ASME V&V20 accepts 0.7 to 1.3).
+- **Classification**: `oscillatory` if the solution changes direction,
+  `asymptotic` if the check passes (and p is within `order_tolerance` of
+  `expected_order` when one is given), otherwise `uncertain`.
+
+`tests/test_celik.py` reproduces the worked examples in Table 1 of Celik et al.
+
 ## License
 
 MIT License - see LICENSE.txt for details.
