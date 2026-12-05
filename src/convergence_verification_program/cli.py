@@ -25,17 +25,17 @@ MAX_MESH_COUNT = 1000
 def _validate_file_path(file_path: Path) -> Path:
     """
     Validate file path to prevent path traversal attacks.
-    
+
     Parameters
     ----------
     file_path : Path
         Path to validate.
-    
+
     Returns
     -------
     Path
         Resolved absolute path.
-    
+
     Raises
     ------
     ValueError
@@ -50,29 +50,29 @@ def _validate_file_path(file_path: Path) -> Path:
             f"Error resolving path: {e}. "
             "Please check the path and try again."
         ) from e
-    
+
     # Check for path traversal in the original path string
     # (after resolve, .. is normalized, but we check the input)
     original_str = str(file_path)
-    if '..' in original_str and not abs_path.exists():
+    if ".." in original_str and not abs_path.exists():
         # Only warn if the resolved path doesn't exist
         # This allows legitimate use of .. in existing paths
         pass
-    
+
     return abs_path
 
 
 def _check_file_size(file_path: Path, max_size: int = MAX_JSON_FILE_SIZE) -> None:
     """
     Check that file size is within limits.
-    
+
     Parameters
     ----------
     file_path : Path
         Path to file to check.
     max_size : int
         Maximum allowed file size in bytes.
-    
+
     Raises
     ------
     ValueError
@@ -90,17 +90,17 @@ def _check_file_size(file_path: Path, max_size: int = MAX_JSON_FILE_SIZE) -> Non
 def load_meshes_from_json(json_path: Path) -> List[MeshData]:
     """
     Load mesh data from a JSON file with security checks.
-    
+
     Parameters
     ----------
     json_path : Path
         Path to JSON file containing mesh data.
-    
+
     Returns
     -------
     List[MeshData]
         List of loaded mesh data objects.
-    
+
     Raises
     ------
     FileNotFoundError
@@ -110,18 +110,18 @@ def load_meshes_from_json(json_path: Path) -> List[MeshData]:
     """
     # Validate and resolve path
     abs_path = _validate_file_path(json_path)
-    
+
     if not abs_path.exists():
         raise FileNotFoundError(
             f"JSON file not found: {json_path}. "
             "Please check that the file exists and the path is correct."
         )
-    
+
     # Check file size
     _check_file_size(abs_path)
-    
+
     try:
-        with open(abs_path, 'r', encoding='utf-8') as f:
+        with open(abs_path, "r", encoding="utf-8") as f:
             data = json.load(f)
     except json.JSONDecodeError as e:
         raise ValueError(
@@ -133,7 +133,7 @@ def load_meshes_from_json(json_path: Path) -> List[MeshData]:
             f"File {json_path} is not valid UTF-8 encoded text: {e}. "
             "Please ensure the file is properly encoded."
         ) from e
-    
+
     # Validate data structure
     if isinstance(data, list):
         if len(data) > MAX_MESH_COUNT:
@@ -151,7 +151,7 @@ def load_meshes_from_json(json_path: Path) -> List[MeshData]:
                 "See documentation for the expected format."
             ) from e
     elif isinstance(data, dict):
-        mesh_list = data.get('meshes') or data.get('mesh_data')
+        mesh_list = data.get("meshes") or data.get("mesh_data")
         if not isinstance(mesh_list, list):
             raise ValueError(
                 "Mesh data must be a list. "
@@ -183,17 +183,17 @@ def load_meshes_from_json(json_path: Path) -> List[MeshData]:
 def get_standard_from_name(standard_name: str) -> AnalysisStandard:
     """
     Convert a standard name string to AnalysisStandard enum.
-    
+
     Parameters
     ----------
     standard_name : str
         Name of the standard (case-insensitive).
-    
+
     Returns
     -------
     AnalysisStandard
         The corresponding standard enum.
-    
+
     Raises
     ------
     ValueError
@@ -204,9 +204,9 @@ def get_standard_from_name(standard_name: str) -> AnalysisStandard:
             f"Invalid standard name: {standard_name}. "
             "Please provide a valid standard name: ASME, NASA, or CUSTOM."
         )
-    
+
     standard_name_upper = standard_name.upper().strip()
-    
+
     if standard_name_upper in ("ASME", "ASME_VV20", "ASME_VV20_2009"):
         return AnalysisStandard.ASME_VV20_2009
     elif standard_name_upper in ("NASA", "NASA_CFD2030", "CFD2030"):
@@ -229,25 +229,28 @@ def generate_plots(results: dict, output_dir: Path, verbose: bool = False) -> No
     """Generate plot files for all parameters in results."""
     try:
         from .plotting import plot_gci_evolution, plot_order_evolution, plot_error_evolution
+        import matplotlib.pyplot as plt
     except ImportError:
         if verbose:
             print("Warning: Plotting module not available")
         return
-    
+
     output_dir.mkdir(parents=True, exist_ok=True)
-    parameters = results.get('parameters', {})
-    
+    parameters = results.get("parameters", {})
+
     for param_name in parameters:
         if verbose:
             print(f"Generating plots for parameter: {param_name}")
-        
+
         try:
-            for plot_func, suffix in [(plot_gci_evolution, 'gci_evolution'),
-                                     (plot_order_evolution, 'order_evolution'),
-                                     (plot_error_evolution, 'error_evolution')]:
+            for plot_func, suffix in [
+                (plot_gci_evolution, "gci_evolution"),
+                (plot_order_evolution, "order_evolution"),
+                (plot_error_evolution, "error_evolution"),
+            ]:
                 fig = plot_func(results, param_name)
-                fig.savefig(output_dir / f"{param_name}_{suffix}.png", dpi=300, bbox_inches='tight')
-                fig.close()
+                fig.savefig(output_dir / f"{param_name}_{suffix}.png", dpi=300, bbox_inches="tight")
+                plt.close(fig)
         except Exception as e:
             if verbose:
                 print(f"  Warning: Failed to generate plots for {param_name}: {e}")
@@ -257,33 +260,54 @@ def main() -> None:
     """Main entry point for the CLI."""
     parser = argparse.ArgumentParser(
         description="Convergence Verification Program - Command Line Interface",
-        formatter_class=argparse.RawDescriptionHelpFormatter
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    
-    parser.add_argument('--input', '-i', type=str, required=True, help='Path to JSON file containing mesh data')
-    parser.add_argument('--standard', '-s', type=str, default='ASME', help='Convergence standard (ASME, NASA, CUSTOM)')
-    parser.add_argument('--output', '-o', type=str, default=None, help='Output file path')
-    parser.add_argument('--format', '-f', type=str, choices=['txt', 'md', 'pdf', 'latex'], default='md', help='Output format')
-    parser.add_argument('--tuple-size', '-t', type=int, default=3, help='Number of meshes per tuple')
-    parser.add_argument('--plots', '-p', action='store_true', help='Generate plot files')
-    parser.add_argument('--plot-dir', type=str, default='plots', help='Directory for plot output')
-    parser.add_argument('--verbose', '-v', action='store_true', help='Enable verbose output')
-    parser.add_argument('--enable-logging', action='store_true', help='Enable detailed log file output')
-    parser.add_argument('--log-file', type=str, default='convergence_analysis.log', help='Path to log file')
-    parser.add_argument('--strict-mode', action='store_true', help='Enable strict mode')
-    
+
+    parser.add_argument(
+        "--input", "-i", type=str, required=True, help="Path to JSON file containing mesh data"
+    )
+    parser.add_argument(
+        "--standard",
+        "-s",
+        type=str,
+        default="ASME",
+        help="Convergence standard (ASME, NASA, CUSTOM)",
+    )
+    parser.add_argument("--output", "-o", type=str, default=None, help="Output file path")
+    parser.add_argument(
+        "--format",
+        "-f",
+        type=str,
+        choices=["txt", "md", "pdf", "latex"],
+        default="md",
+        help="Output format",
+    )
+    parser.add_argument(
+        "--tuple-size", "-t", type=int, default=3, help="Number of meshes per tuple"
+    )
+    parser.add_argument("--plots", "-p", action="store_true", help="Generate plot files")
+    parser.add_argument("--plot-dir", type=str, default="plots", help="Directory for plot output")
+    parser.add_argument("--verbose", "-v", action="store_true", help="Enable verbose output")
+    parser.add_argument(
+        "--enable-logging", action="store_true", help="Enable detailed log file output"
+    )
+    parser.add_argument(
+        "--log-file", type=str, default="convergence_analysis.log", help="Path to log file"
+    )
+    parser.add_argument("--strict-mode", action="store_true", help="Enable strict mode")
+
     args = parser.parse_args()
-    
+
     if args.enable_logging:
         configure_logging(enabled=True, log_file=args.log_file)
     if args.strict_mode:
         set_strict_mode(strict=True)
-    
+
     try:
         json_path = Path(args.input)
         if args.verbose:
             print(f"Loading meshes from: {json_path}")
-        
+
         try:
             meshes = load_meshes_from_json(json_path)
         except (FileNotFoundError, ValueError) as e:
@@ -291,24 +315,27 @@ def main() -> None:
             print("\nTroubleshooting tips:", file=sys.stderr)
             print("  - Check that the file path is correct", file=sys.stderr)
             print("  - Ensure the file is valid JSON format", file=sys.stderr)
-            print("  - Verify each mesh has 'id', 'resolution', and 'parameters' fields", file=sys.stderr)
+            print(
+                "  - Verify each mesh has 'id', 'resolution', and 'parameters' fields",
+                file=sys.stderr,
+            )
             sys.exit(1)
-        
+
         if len(meshes) < 3:
             print(
                 f"Error: At least 3 meshes are required for convergence analysis, "
                 f"but only {len(meshes)} were found in the input file.",
-                file=sys.stderr
+                file=sys.stderr,
             )
             print("Please add more mesh data to your input file.", file=sys.stderr)
             sys.exit(1)
-        
+
         try:
             standard = get_standard_from_name(args.standard)
         except ValueError as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
-        
+
         try:
             study = ConvergenceStudy(meshes=meshes, standard=standard, tuple_size=args.tuple_size)
         except ValueError as e:
@@ -317,31 +344,36 @@ def main() -> None:
             print("  - Ensure you have at least as many meshes as the tuple size", file=sys.stderr)
             print("  - Check that mesh node counts are positive", file=sys.stderr)
             sys.exit(1)
-        
+
         if args.verbose:
             print("Running convergence analysis...")
-        
+
         try:
             results = study.perform_analysis()
         except Exception as e:
             print(f"Error during analysis: {e}", file=sys.stderr)
             print("\nTroubleshooting tips:", file=sys.stderr)
-            print("  - Check that mesh refinement ratios are within standard limits", file=sys.stderr)
-            print("  - Ensure all meshes have consistent parameters and dimensions", file=sys.stderr)
+            print(
+                "  - Check that mesh refinement ratios are within standard limits", file=sys.stderr
+            )
+            print(
+                "  - Ensure all meshes have consistent parameters and dimensions", file=sys.stderr
+            )
             print("  - Verify mesh identifiers are unique", file=sys.stderr)
             if args.verbose:
                 import traceback
+
                 traceback.print_exc()
             sys.exit(1)
-        
+
         if args.output:
             output_path = _validate_file_path(Path(args.output))
         else:
-            extension = 'pdf' if args.format == 'pdf' else args.format
+            extension = "tex" if args.format == "latex" else args.format
             output_path = json_path.parent / f"{json_path.stem}_report.{extension}"
-        
+
         try:
-            if args.format == 'pdf':
+            if args.format == "pdf":
                 save_report_pdf(results, str(output_path))
             else:
                 save_report(results, str(output_path), format_override=args.format)
@@ -350,10 +382,10 @@ def main() -> None:
             print(f"Attempted to save to: {output_path}", file=sys.stderr)
             print("Please check that the output directory exists and is writable.", file=sys.stderr)
             sys.exit(1)
-        
+
         if args.verbose:
             print(f"Report saved: {output_path}")
-        
+
         if args.plots:
             try:
                 plot_dir = _validate_file_path(Path(args.plot_dir))
@@ -362,7 +394,7 @@ def main() -> None:
                 print(f"Warning: Failed to generate plots: {e}", file=sys.stderr)
                 if not args.verbose:
                     print("Run with --verbose for more details.", file=sys.stderr)
-        
+
     except KeyboardInterrupt:
         print("\nOperation cancelled by user.", file=sys.stderr)
         sys.exit(130)
@@ -374,6 +406,7 @@ def main() -> None:
         print("  - Your input file format (without sensitive data)", file=sys.stderr)
         if args.verbose:
             import traceback
+
             traceback.print_exc()
         sys.exit(1)
 

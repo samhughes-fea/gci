@@ -25,7 +25,4 @@ This package assumes that all mesh and parameter validation has been handled ext
 
 from .intra_tuple_analysis import classify_convergence_type, analyze_parameter
 
-__all__ = [
-    "classify_convergence_type",
-    "analyze_parameter"
-]
+__all__ = ["classify_convergence_type", "analyze_parameter"]

@@ -3,13 +3,13 @@
 from enum import Enum
 from dataclasses import dataclass
 from typing import Dict, Tuple, List, Union, Optional
-from types import MappingProxyType
 from pathlib import Path
 import json
 from pydantic import BaseModel
 
 try:
     import yaml
+
     YAML_AVAILABLE = True
 except ImportError:
     YAML_AVAILABLE = False
@@ -17,6 +17,7 @@ except ImportError:
 
 class AnalysisStandard(Enum):
     """Supported verification standards."""
+
     ASME_VV20_2009 = "ASME V&V20-2009"
     NASA_CFD2030 = "NASA CFD Vision 2030"
     CUSTOM = "User-defined"
@@ -45,12 +46,13 @@ class StandardParameters:
     residual_tol : float
         Default residual tolerance.
     """
+
     min_refinement: float
     max_refinement: float
     asymptotic_ratio: float
     safety_factor: float
     order_tolerance: float
-    expected_order: float = None
+    expected_order: Optional[float] = None
     residual_tol: float = 1e-6
 
     def to_dict(self) -> Dict[str, float]:
@@ -88,7 +90,7 @@ class StandardRegistry:
             asymptotic_ratio=0.3,
             safety_factor=1.25,
             order_tolerance=0.1,
-            expected_order=None  # User-specified or scheme-dependent
+            expected_order=None,  # User-specified or scheme-dependent
         ),
         AnalysisStandard.NASA_CFD2030: StandardParameters(
             min_refinement=1.3,
@@ -96,8 +98,8 @@ class StandardRegistry:
             asymptotic_ratio=0.25,
             safety_factor=1.15,
             order_tolerance=0.05,
-            expected_order=None  # User-specified or scheme-dependent
-        )
+            expected_order=None,  # User-specified or scheme-dependent
+        ),
     }
 
     @classmethod
@@ -143,17 +145,19 @@ class StandardRegistry:
             If required parameters are missing or invalid.
         """
         try:
-            standard_enum = AnalysisStandard(name) if name in AnalysisStandard.__members__ else AnalysisStandard.CUSTOM
+            standard_enum = (
+                AnalysisStandard(name)
+                if name in AnalysisStandard.__members__
+                else AnalysisStandard.CUSTOM
+            )
         except ValueError:
             standard_enum = AnalysisStandard.CUSTOM
 
         cls._PARAMETERS[standard_enum] = StandardParameters(**params)
-    
+
     @classmethod
     def load_standard_from_file(
-        cls,
-        filepath: Union[str, Path],
-        name: Optional[str] = None
+        cls, filepath: Union[str, Path], name: Optional[str] = None
     ) -> StandardParameters:
         """
         Load standard parameters from a JSON or YAML file.
@@ -180,40 +184,44 @@ class StandardRegistry:
         filepath = Path(filepath)
         if not filepath.exists():
             raise FileNotFoundError(f"Standard file not found: {filepath}")
-        
+
         # Determine file format
         suffix = filepath.suffix.lower()
-        
-        if suffix == '.json':
-            with open(filepath, 'r') as f:
+
+        if suffix == ".json":
+            with open(filepath, "r") as f:
                 data = json.load(f)
-        elif suffix in ('.yaml', '.yml'):
+        elif suffix in (".yaml", ".yml"):
             if not YAML_AVAILABLE:
-                raise ValueError(
-                    "YAML support not available. Install pyyaml: pip install pyyaml"
-                )
-            with open(filepath, 'r') as f:
+                raise ValueError("YAML support not available. Install pyyaml: pip install pyyaml")
+            with open(filepath, "r") as f:
                 data = yaml.safe_load(f)
         else:
             raise ValueError(f"Unsupported file format: {suffix}. Supported: .json, .yaml, .yml")
-        
+
         # Validate required parameters
-        required = ['min_refinement', 'max_refinement', 'asymptotic_ratio', 'safety_factor', 'order_tolerance']
+        required = [
+            "min_refinement",
+            "max_refinement",
+            "asymptotic_ratio",
+            "safety_factor",
+            "order_tolerance",
+        ]
         missing = [p for p in required if p not in data]
         if missing:
             raise ValueError(f"Missing required parameters: {missing}")
-        
+
         # Create StandardParameters
         try:
             params = StandardParameters(**data)
         except TypeError as e:
             raise ValueError(f"Invalid parameter values: {e}")
-        
+
         # Register with name if provided
         if name is None:
             name = filepath.stem
         cls.register_custom_standard(name, data)
-        
+
         return params
 
 
@@ -228,6 +236,7 @@ class StandardValidator(BaseModel):
     parameters : StandardParameters
         Numerical parameters associated with the standard.
     """
+
     standard: AnalysisStandard
     parameters: StandardParameters
 
@@ -247,8 +256,10 @@ class StandardValidator(BaseModel):
             A validator instance with fetched parameters.
         """
         return cls(
-            standard=standard if isinstance(standard, AnalysisStandard) else AnalysisStandard(standard),
-            parameters=StandardRegistry.get_parameters(standard)
+            standard=(
+                standard if isinstance(standard, AnalysisStandard) else AnalysisStandard(standard)
+            ),
+            parameters=StandardRegistry.get_parameters(standard),
         )
 
     def validate_refinement(self, ratio: float) -> Tuple[bool, str]:
@@ -321,7 +332,7 @@ class ComplianceReport:
         str
             Markdown text summarizing compliance.
         """
-        required_keys = ['ratios', 'gci', 'orders']
+        required_keys = ["ratios", "gci", "orders"]
         for key in required_keys:
             if key not in analysis_data:
                 raise KeyError(f"Missing required key in analysis_data: '{key}'")
@@ -338,16 +349,13 @@ class ComplianceReport:
         return "; ".join(messages)
 
     def _format_asymptotic(self, gci: List[float]) -> str:
-        flags = [
-            self.validator.is_asymptotic(gci[i - 1], gci[i])
-            for i in range(1, len(gci))
-        ]
+        flags = [self.validator.is_asymptotic(gci[i - 1], gci[i]) for i in range(1, len(gci))]
         return "Convergent" if all(flags) else "Non-asymptotic behavior detected"
 
     def _format_order(self, orders: List[float]) -> str:
         avg_order = sum(orders) / len(orders)
         delta = abs(avg_order - round(avg_order))
+        tol = self.validator.parameters.order_tolerance
         return (
-            f"Average order: {avg_order:.2f} "
-            f"({'Acceptable' if delta < self.validator.parameters.order_tolerance else 'Uncertain'})"
+            f"Average order: {avg_order:.2f} " f"({'Acceptable' if delta < tol else 'Uncertain'})"
         )

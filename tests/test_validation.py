@@ -5,16 +5,15 @@ Tests for validation.py module.
 import pytest
 
 from convergence_verification_program.mesh import MeshData
-from convergence_verification_program.standards import StandardParameters, StandardRegistry, AnalysisStandard
 from convergence_verification_program.validation import (
     validate_mesh_sequence,
     validate_parameter_consistency,
     validate_dimension_consistency,
-    validate_mesh_identifier_uniqueness
+    validate_mesh_identifier_uniqueness,
 )
 from convergence_verification_program.exceptions import (
     InvalidRefinementSequenceError,
-    InvalidMeshParameterError
+    InvalidMeshParameterError,
 )
 
 
@@ -31,7 +30,7 @@ class TestValidateMeshSequence:
         """Test that fewer than 3 meshes raises error."""
         meshes = [
             MeshData(identifier="m1", node_count=1000, parameters={"p": 1.0}),
-            MeshData(identifier="m2", node_count=2000, parameters={"p": 1.1})
+            MeshData(identifier="m2", node_count=2000, parameters={"p": 1.1}),
         ]
         with pytest.raises(InvalidRefinementSequenceError):
             validate_mesh_sequence(meshes, asme_standard_params, strict=True)
@@ -40,6 +39,7 @@ class TestValidateMeshSequence:
         """Test that out-of-bounds refinement ratio fails validation."""
         from convergence_verification_program.config import set_strict_mode
         from convergence_verification_program import config
+
         original_strict = config.STRICT_MODE
         try:
             set_strict_mode(False)  # Disable strict mode so it doesn't raise
@@ -49,8 +49,10 @@ class TestValidateMeshSequence:
             # So 100000/1000 = 100, ratio = 100^(1/3) ≈ 4.64, which is > 3.0
             meshes = [
                 MeshData(identifier="m1", node_count=1000, parameters={"p": 1.0}, dim=3),
-                MeshData(identifier="m2", node_count=100000, parameters={"p": 1.1}, dim=3),  # Ratio ~4.6, too high
-                MeshData(identifier="m3", node_count=200000, parameters={"p": 1.2}, dim=3)
+                MeshData(
+                    identifier="m2", node_count=100000, parameters={"p": 1.1}, dim=3
+                ),  # Ratio ~4.6, too high
+                MeshData(identifier="m3", node_count=200000, parameters={"p": 1.2}, dim=3),
             ]
             report = validate_mesh_sequence(meshes, asme_standard_params, strict=False)
             # At least one should be invalid
@@ -71,7 +73,7 @@ class TestValidateMeshSequence:
         meshes = [
             MeshData(identifier="m1", node_count=1000, parameters={"p": 1.0}, dim=3),
             MeshData(identifier="m2", node_count=2000, parameters={"p": 1.1}, dim=3),
-            MeshData(identifier="m3", node_count=4000, parameters={"p": 1.2}, dim=3)
+            MeshData(identifier="m3", node_count=4000, parameters={"p": 1.2}, dim=3),
         ]
         report = validate_mesh_sequence(meshes, asme_standard_params, strict=False)
         # All should be valid for normal meshes
@@ -95,6 +97,7 @@ class TestValidateParameterConsistency:
         """Test that non-strict mode doesn't raise when STRICT_MODE is False."""
         from convergence_verification_program.config import set_strict_mode
         from convergence_verification_program import config
+
         original_strict = config.STRICT_MODE
         try:
             set_strict_mode(False)
@@ -122,8 +125,10 @@ class TestValidateDimensionConsistency:
         """Test that inconsistent dimensions raise error."""
         meshes = [
             MeshData(identifier="m1", node_count=1000, parameters={"p": 1.0}, dim=2),
-            MeshData(identifier="m2", node_count=2000, parameters={"p": 1.1}, dim=3),  # Different dim
-            MeshData(identifier="m3", node_count=4000, parameters={"p": 1.2}, dim=3)
+            MeshData(
+                identifier="m2", node_count=2000, parameters={"p": 1.1}, dim=3
+            ),  # Different dim
+            MeshData(identifier="m3", node_count=4000, parameters={"p": 1.2}, dim=3),
         ]
         with pytest.raises(InvalidRefinementSequenceError):
             validate_dimension_consistency(meshes, strict=True)
@@ -147,7 +152,7 @@ class TestValidateMeshIdentifierUniqueness:
         meshes = [
             MeshData(identifier="m1", node_count=1000, parameters={"p": 1.0}),
             MeshData(identifier="m1", node_count=2000, parameters={"p": 1.1}),  # Duplicate
-            MeshData(identifier="m3", node_count=4000, parameters={"p": 1.2})
+            MeshData(identifier="m3", node_count=4000, parameters={"p": 1.2}),
         ]
         with pytest.raises(InvalidRefinementSequenceError):
             validate_mesh_identifier_uniqueness(meshes, strict=True)
@@ -156,6 +161,7 @@ class TestValidateMeshIdentifierUniqueness:
         """Test that non-strict mode doesn't raise when STRICT_MODE is False."""
         from convergence_verification_program.config import set_strict_mode
         from convergence_verification_program import config
+
         original_strict = config.STRICT_MODE
         try:
             set_strict_mode(False)
@@ -168,4 +174,3 @@ class TestValidateMeshIdentifierUniqueness:
             # Should not raise
         finally:
             set_strict_mode(original_strict)
-

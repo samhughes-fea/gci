@@ -10,19 +10,19 @@ from . import config
 logger = logging.getLogger(__name__)
 if config.ENABLE_LOGGING:
     handler = logging.FileHandler(config.LOG_FILE)
-    handler.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
+    handler.setFormatter(logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s"))
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG)
 
 # Note: STRICT_MODE check is done at runtime, not module load time
 
+
 def safe_division(
-    numerator: Union[float, np.ndarray],
-    denominator: Union[float, np.ndarray],
-    eps: float = 1e-12
+    numerator: Union[float, np.ndarray], denominator: Union[float, np.ndarray], eps: float = 1e-12
 ) -> Union[float, np.ndarray]:
     """
-    Perform numerically stable division for scalars or arrays, avoiding division by near-zero denominators.
+    Perform numerically stable division for scalars or arrays, avoiding division
+    by near-zero denominators.
 
     Parameters
     ----------
@@ -65,12 +65,10 @@ def safe_division(
     result[mask] = num[mask] / den[mask]
     result[small] = np.sign(num[small]) * np.inf
 
-    return result.item() if result.shape == () else result
+    return float(result.item()) if result.shape == () else result
 
-def safe_log(
-    value: Union[float, np.ndarray],
-    eps: float = 1e-12
-) -> Union[float, np.ndarray]:
+
+def safe_log(value: Union[float, np.ndarray], eps: float = 1e-12) -> Union[float, np.ndarray]:
     """
     Compute natural logarithm of input(s), flooring values below `eps` to prevent log(0).
 
@@ -109,12 +107,11 @@ def safe_log(
         warnings.warn(msg, RuntimeWarning)
     v_clipped = np.where(floor_mask, eps, v)
     result = np.log(v_clipped)
-    return result.item() if result.shape == () else result
+    return float(result.item()) if result.shape == () else result
+
 
 def calculate_refinement_ratio(
-    coarse_nodes: Union[int, float, np.ndarray],
-    fine_nodes: Union[int, float, np.ndarray],
-    dim: int
+    coarse_nodes: Union[int, float, np.ndarray], fine_nodes: Union[int, float, np.ndarray], dim: int
 ) -> Union[float, np.ndarray]:
     """
     Compute the mesh refinement ratio (fine / coarse)^(1/dim).
@@ -146,7 +143,8 @@ def calculate_refinement_ratio(
         raise ValueError("Spatial dimension must be at least 1.")
 
     ratio = (f / c) ** (1.0 / dim)
-    return ratio.item() if ratio.shape == () else ratio
+    return float(ratio.item()) if ratio.shape == () else ratio
+
 
 def compute_local_order(Ei: float, Ej: float, r: float, eps: float = 1e-12) -> float:
     """
@@ -169,8 +167,9 @@ def compute_local_order(Ei: float, Ej: float, r: float, eps: float = 1e-12) -> f
         Observed order `p`, or NaN if invalid.
     """
     if r > 0 and abs(Ei - Ej) > eps:
-        return safe_log(abs(Ei - Ej), eps) / safe_log(r, eps)
+        return float(safe_log(abs(Ei - Ej), eps) / safe_log(r, eps))
     return np.nan
+
 
 def compute_relative_difference(a: float, b: float, eps: float = 1e-12) -> float:
     """
@@ -190,7 +189,8 @@ def compute_relative_difference(a: float, b: float, eps: float = 1e-12) -> float
     float
         Relative difference.
     """
-    return safe_division(abs(a - b), abs(b), eps)
+    return float(safe_division(abs(a - b), abs(b), eps))
+
 
 def compute_absolute_difference(a: float, b: float) -> float:
     """
@@ -209,6 +209,7 @@ def compute_absolute_difference(a: float, b: float) -> float:
         Absolute difference.
     """
     return abs(a - b)
+
 
 def compute_gci(safety_factor: float, rel_error: float, r: float, p: float) -> float:
     """
@@ -230,7 +231,7 @@ def compute_gci(safety_factor: float, rel_error: float, r: float, p: float) -> f
     float
         GCI as a percentage, or NaN if denominator is invalid.
     """
-    denom = r ** p - 1
+    denom = r**p - 1
     if denom == 0:
         return np.nan
-    return safety_factor * rel_error / denom * 100
+    return float(safety_factor * rel_error / denom * 100)

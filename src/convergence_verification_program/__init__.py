@@ -22,5 +22,5 @@ __all__ = [
     "MeshData",
     "AnalysisStandard",
     "configure_logging",
-    "set_strict_mode"
+    "set_strict_mode",
 ]

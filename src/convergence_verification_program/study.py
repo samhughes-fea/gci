@@ -10,24 +10,25 @@ from .validation import (
     validate_mesh_sequence,
     validate_parameter_consistency,
     validate_dimension_consistency,
-    validate_mesh_identifier_uniqueness
+    validate_mesh_identifier_uniqueness,
 )
 from . import config
+from .analysis.intra_tuple_analysis import analyze_parameter
+from .analysis.inter_tuple_analysis import compute_inter_tuple_metrics
 
 # Configure logger
 logger = logging.getLogger(__name__)
 if config.ENABLE_LOGGING:
     handler = logging.FileHandler(config.LOG_FILE)
-    handler.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
+    handler.setFormatter(logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s"))
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG)
-from .analysis.intra_tuple_analysis import analyze_parameter
-from .analysis.inter_tuple_analysis import compute_inter_tuple_metrics
 
 
 class ConvergenceStudy:
     """
-    Orchestrates intra-tuple convergence analysis for a mesh sequence using a sliding window approach.
+    Orchestrates intra-tuple convergence analysis for a mesh sequence using a
+    sliding window approach.
 
     This class performs tuple-wise Richardson extrapolation, GCI analysis,
     and convergence classification for each scalar parameter in a CFD or
@@ -71,12 +72,7 @@ class ConvergenceStudy:
         Final structured report produced by the analysis.
     """
 
-    def __init__(
-        self,
-        meshes: List[MeshData],
-        standard: AnalysisStandard,
-        tuple_size: int = 3
-    ):
+    def __init__(self, meshes: List[MeshData], standard: AnalysisStandard, tuple_size: int = 3):
         if len(meshes) < tuple_size:
             raise ValueError(f"Require at least {tuple_size} meshes, got {len(meshes)}.")
         self.meshes = sorted(meshes, key=lambda m: m.node_count)
@@ -86,11 +82,15 @@ class ConvergenceStudy:
         if config.STRICT_MODE:
             warnings.simplefilter("error", RuntimeWarning)
         if config.ENABLE_LOGGING:
-            logger.info(f"Initialized ConvergenceStudy with {len(self.meshes)} meshes, standard={standard.value}, tuple_size={tuple_size}")
+            logger.info(
+                f"Initialized ConvergenceStudy with {len(self.meshes)} meshes, "
+                f"standard={standard.value}, tuple_size={tuple_size}"
+            )
 
     def perform_analysis(self) -> Dict:
         """
-        Execute convergence analysis using a sliding window approach across all mesh tuples and parameters.
+        Execute convergence analysis using a sliding window approach across all
+        mesh tuples and parameters.
 
         The analysis process:
         1. **Intra-tuple analysis**: For each sliding window of `tuple_size` meshes,
@@ -121,44 +121,45 @@ class ConvergenceStudy:
         """
         if config.ENABLE_LOGGING:
             logger.info("Starting convergence analysis")
-        
+
         # Validate mesh consistency
         validate_mesh_identifier_uniqueness(self.meshes, strict=True)
         validate_dimension_consistency(self.meshes, strict=True)
         validate_parameter_consistency(self.meshes, strict=True)
         if config.ENABLE_LOGGING:
             logger.debug("Mesh consistency validation passed")
-        
+
         # Validate mesh sequence refinement ratios
         validation_report = validate_mesh_sequence(
-            self.meshes,
-            self.validator.parameters,
-            strict=True
+            self.meshes, self.validator.parameters, strict=True
         )
         if config.ENABLE_LOGGING:
-            logger.debug(f"Refinement ratio validation passed: {len(validation_report)} pairs validated")
-        
+            logger.debug(
+                f"Refinement ratio validation passed: {len(validation_report)} pairs validated"
+            )
+
         # Compute global per-mesh refinement ratios
         from .numerics import calculate_refinement_ratio
+
         refinement_ratios = []
         for i in range(len(self.meshes) - 1):
             ratio = calculate_refinement_ratio(
-                self.meshes[i].node_count,
-                self.meshes[i + 1].node_count,
-                self.meshes[i].dim
+                self.meshes[i].node_count, self.meshes[i + 1].node_count, self.meshes[i].dim
             )
-            refinement_ratios.append({
-                "from": self.meshes[i].identifier,
-                "to": self.meshes[i + 1].identifier,
-                "ratio": float(ratio)
-            })
+            refinement_ratios.append(
+                {
+                    "from": self.meshes[i].identifier,
+                    "to": self.meshes[i + 1].identifier,
+                    "ratio": float(ratio),
+                }
+            )
 
         report: Dict = {
             "standard": self.validator.standard.value,
             "tuple_size": self.tuple_size,
             "meshes": [m.identifier for m in self.meshes],
             "refinement_ratios": refinement_ratios,
-            "parameters": {}
+            "parameters": {},
         }
 
         for param in self.meshes[0].parameters:
@@ -171,44 +172,61 @@ class ConvergenceStudy:
                 safety_factor=self.validator.parameters.safety_factor,
                 asymptotic_ratio=self.validator.parameters.asymptotic_ratio,
                 order_tolerance=self.validator.parameters.order_tolerance,
-                expected_order=self.validator.parameters.expected_order
+                expected_order=self.validator.parameters.expected_order,
             )
             if config.ENABLE_LOGGING:
-                valid_tuples = [t for t in tuples if 'error' not in t]
-                logger.debug(f"Parameter {param}: {len(valid_tuples)}/{len(tuples)} tuples analyzed successfully")
-            
+                valid_tuples = [t for t in tuples if "error" not in t]
+                logger.debug(
+                    f"Parameter {param}: {len(valid_tuples)}/{len(tuples)} tuples analyzed "
+                    "successfully"
+                )
+
             # Compute inter-tuple metrics if we have multiple tuples
             if len(tuples) > 1:
                 # Create temporary structure expected by compute_inter_tuple_metrics
                 temp_tuples = []
                 for tup in tuples:
-                    if 'error' not in tup:
-                        temp_tuples.append({
-                            "mesh_tuple": tup["mesh_tuple"],
-                            "global_intra_tuple": {
-                                "order_finest_pair": tup.get("order_finest_pair", 0),
-                                "gci_finest_pair": tup.get("gci_finest_pair", 0)
+                    if "error" not in tup:
+                        temp_tuples.append(
+                            {
+                                "mesh_tuple": tup["mesh_tuple"],
+                                "global_intra_tuple": {
+                                    "order_finest_pair": tup.get("order_finest_pair", 0),
+                                    "gci_finest_pair": tup.get("gci_finest_pair", 0),
+                                },
                             }
-                        })
+                        )
                     else:
                         temp_tuples.append(tup)
-                
+
                 # Only compute if we have at least 2 valid tuples
-                valid_tuples = [t for t in temp_tuples if 'error' not in t]
+                valid_tuples = [t for t in temp_tuples if "error" not in t]
                 if len(valid_tuples) > 1:
                     inter_tuple_results = compute_inter_tuple_metrics(valid_tuples)
                     # Merge inter-tuple data into tuples
                     for i, inter_data in enumerate(inter_tuple_results):
                         tuple_idx = i + 1  # inter_tuple_results starts from second tuple
-                        if tuple_idx < len(tuples) and 'error' not in tuples[tuple_idx]:
+                        if tuple_idx < len(tuples) and "error" not in tuples[tuple_idx]:
                             # Convert inter_tuple results to match expected format
                             tuples[tuple_idx]["inter_tuple"] = {
-                                "delta_order": inter_data["global_inter_tuple"]["relative_order_change"] if inter_data["global_inter_tuple"]["relative_order_change"] else 0,
-                                "delta_gci": inter_data["global_inter_tuple"]["relative_gci_change"] if inter_data["global_inter_tuple"]["relative_gci_change"] else 0,
-                                "delta_order_vs_prev_tuple": inter_data["local_inter_tuple"]["delta_order_vs_prev_tuple"],
-                                "delta_gci_vs_prev_tuple": inter_data["local_inter_tuple"]["delta_gci_vs_prev_tuple"]
+                                "delta_order": (
+                                    inter_data["global_inter_tuple"]["relative_order_change"]
+                                    if inter_data["global_inter_tuple"]["relative_order_change"]
+                                    else 0
+                                ),
+                                "delta_gci": (
+                                    inter_data["global_inter_tuple"]["relative_gci_change"]
+                                    if inter_data["global_inter_tuple"]["relative_gci_change"]
+                                    else 0
+                                ),
+                                "delta_order_vs_prev_tuple": inter_data["local_inter_tuple"][
+                                    "delta_order_vs_prev_tuple"
+                                ],
+                                "delta_gci_vs_prev_tuple": inter_data["local_inter_tuple"][
+                                    "delta_gci_vs_prev_tuple"
+                                ],
                             }
-            
+
             report["parameters"][param] = {"tuples": tuples}
 
         self.results = report

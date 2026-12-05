@@ -4,14 +4,12 @@ Tests for standards.py module.
 
 import pytest
 import json
-import tempfile
-from pathlib import Path
 
 from convergence_verification_program.standards import (
     AnalysisStandard,
     StandardParameters,
     StandardRegistry,
-    StandardValidator
+    StandardValidator,
 )
 
 
@@ -35,7 +33,7 @@ class TestStandardParameters:
             max_refinement=3.0,
             asymptotic_ratio=0.3,
             safety_factor=1.25,
-            order_tolerance=0.1
+            order_tolerance=0.1,
         )
         assert params.min_refinement == 1.1
         assert params.max_refinement == 3.0
@@ -51,7 +49,7 @@ class TestStandardParameters:
             asymptotic_ratio=0.3,
             safety_factor=1.25,
             order_tolerance=0.1,
-            expected_order=2.0
+            expected_order=2.0,
         )
         result = params.to_dict()
         assert result["min_refinement"] == 1.1
@@ -64,7 +62,7 @@ class TestStandardParameters:
             max_refinement=3.0,
             asymptotic_ratio=0.3,
             safety_factor=1.25,
-            order_tolerance=0.1
+            order_tolerance=0.1,
         )
         result = params.to_dict()
         assert "expected_order" not in result
@@ -105,7 +103,7 @@ class TestStandardRegistry:
             "max_refinement": 2.5,
             "asymptotic_ratio": 0.25,
             "safety_factor": 1.3,
-            "order_tolerance": 0.15
+            "order_tolerance": 0.15,
         }
         StandardRegistry.register_custom_standard("CUSTOM_TEST", custom_params)
         # Should be able to retrieve it
@@ -120,12 +118,12 @@ class TestStandardRegistry:
             "asymptotic_ratio": 0.25,
             "safety_factor": 1.3,
             "order_tolerance": 0.15,
-            "expected_order": 2.0
+            "expected_order": 2.0,
         }
         json_file = tmp_path / "custom_standard.json"
-        with open(json_file, 'w') as f:
+        with open(json_file, "w") as f:
             json.dump(json_data, f)
-        
+
         params = StandardRegistry.load_standard_from_file(json_file)
         assert params.safety_factor == 1.3
         assert params.expected_order == 2.0
@@ -142,9 +140,9 @@ class TestStandardRegistry:
             # Missing other required parameters
         }
         json_file = tmp_path / "incomplete.json"
-        with open(json_file, 'w') as f:
+        with open(json_file, "w") as f:
             json.dump(json_data, f)
-        
+
         with pytest.raises(ValueError):
             StandardRegistry.load_standard_from_file(json_file)
 
@@ -152,7 +150,7 @@ class TestStandardRegistry:
         """Test that unsupported format raises ValueError."""
         txt_file = tmp_path / "standard.txt"
         txt_file.write_text("not json")
-        
+
         with pytest.raises(ValueError):
             StandardRegistry.load_standard_from_file(txt_file)
 
@@ -186,4 +184,3 @@ class TestStandardValidator:
         # If current GCI is less than 0.3 * previous, it's asymptotic
         assert validator.is_asymptotic(10.0, 2.0) is True
         assert validator.is_asymptotic(10.0, 5.0) is False
-
