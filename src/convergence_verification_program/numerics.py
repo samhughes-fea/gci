@@ -65,7 +65,7 @@ def safe_division(
     result[mask] = num[mask] / den[mask]
     result[small] = np.sign(num[small]) * np.inf
 
-    return result.item() if result.shape == () else result
+    return float(result.item()) if result.shape == () else result
 
 
 def safe_log(value: Union[float, np.ndarray], eps: float = 1e-12) -> Union[float, np.ndarray]:
@@ -107,7 +107,7 @@ def safe_log(value: Union[float, np.ndarray], eps: float = 1e-12) -> Union[float
         warnings.warn(msg, RuntimeWarning)
     v_clipped = np.where(floor_mask, eps, v)
     result = np.log(v_clipped)
-    return result.item() if result.shape == () else result
+    return float(result.item()) if result.shape == () else result
 
 
 def calculate_refinement_ratio(

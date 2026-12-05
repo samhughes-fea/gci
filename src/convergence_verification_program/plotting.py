@@ -44,7 +44,7 @@ def plot_gci_evolution(
     param_data = results["parameters"][parameter]
     tuples = param_data.get("tuples", [])
 
-    colors = plt.cm.tab10(np.linspace(0, 1, len(tuples)))
+    colors = plt.get_cmap("tab10")(np.linspace(0, 1, len(tuples)))
 
     for idx, tup in enumerate(tuples):
         if "error" in tup:
@@ -286,7 +286,7 @@ def plot_error_evolution(
     param_data = results["parameters"][parameter]
     tuples = param_data.get("tuples", [])
 
-    colors = plt.cm.tab10(np.linspace(0, 1, len(tuples)))
+    colors = plt.get_cmap("tab10")(np.linspace(0, 1, len(tuples)))
 
     # Plot relative errors
     for idx, tup in enumerate(tuples):
