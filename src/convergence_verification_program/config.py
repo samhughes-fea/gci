@@ -38,7 +38,7 @@ REPORT_FORMAT: str = "txt"  # Options: "txt", "md", "tex", "pdf"
 def set_strict_mode(strict: bool = True) -> None:
     """
     Set the global strict mode flag.
-    
+
     Parameters
     ----------
     strict : bool
@@ -51,7 +51,7 @@ def set_strict_mode(strict: bool = True) -> None:
 def configure_logging(enabled: bool = False, log_file: str = "convergence_analysis.log") -> None:
     """
     Configure logging settings.
-    
+
     Parameters
     ----------
     enabled : bool

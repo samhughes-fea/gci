@@ -3,9 +3,7 @@
 from typing import List, Dict
 
 
-def compute_inter_tuple_metrics(
-    all_results: List[Dict]
-) -> List[Dict]:
+def compute_inter_tuple_metrics(all_results: List[Dict]) -> List[Dict]:
     """
     Compute changes in convergence metrics between adjacent sliding windows (inter-tuple analysis).
 
@@ -57,16 +55,18 @@ def compute_inter_tuple_metrics(
         rel_order = round(abs(delta_order / order_prev), 3) if order_prev else None
         rel_gci = round(abs(delta_gci / gci_prev), 3) if gci_prev else None
 
-        inter_results.append({
-            "mesh_tuple": all_results[i]["mesh_tuple"],
-            "local_inter_tuple": {
-                "delta_order_vs_prev_tuple": delta_order,
-                "delta_gci_vs_prev_tuple": delta_gci
-            },
-            "global_inter_tuple": {
-                "relative_order_change": rel_order,
-                "relative_gci_change": rel_gci
+        inter_results.append(
+            {
+                "mesh_tuple": all_results[i]["mesh_tuple"],
+                "local_inter_tuple": {
+                    "delta_order_vs_prev_tuple": delta_order,
+                    "delta_gci_vs_prev_tuple": delta_gci,
+                },
+                "global_inter_tuple": {
+                    "relative_order_change": rel_order,
+                    "relative_gci_change": rel_gci,
+                },
             }
-        })
+        )
 
     return inter_results

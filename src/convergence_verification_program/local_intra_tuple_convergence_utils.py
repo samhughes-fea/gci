@@ -5,13 +5,10 @@ from typing import Union, Tuple
 
 from .numerics import (
     safe_division,
-    safe_log,
-    calculate_refinement_ratio,
     compute_relative_difference,
     compute_absolute_difference,
-    compute_gci
+    compute_gci,
 )
-from .standards import StandardParameters
 from .gci import observed_order
 
 
@@ -34,7 +31,9 @@ def pair_orders(row: np.ndarray, ratios: np.ndarray) -> np.ndarray:
         c, md, f = v[j], v[j + 1], v[j + 2]
         if not (np.isfinite(c) and np.isfinite(md) and np.isfinite(f)):
             continue
-        out[i] = observed_order(float(ratios[j + 1]), float(ratios[j]), float(md - f), float(c - md))
+        out[i] = observed_order(
+            float(ratios[j + 1]), float(ratios[j]), float(md - f), float(c - md)
+        )
     return out
 
 
@@ -46,10 +45,8 @@ def _level_ratios(R: np.ndarray, k: int, count: int) -> np.ndarray:
     """
     return np.asarray([R[i + k - 1] for i in range(count)], dtype=float)
 
-def build_refinement_ratios(
-    node_counts: Union[np.ndarray, list],
-    dim: int
-) -> np.ndarray:
+
+def build_refinement_ratios(node_counts: Union[np.ndarray, list], dim: int) -> np.ndarray:
     """
     Construct a vector of refinement ratios between successive mesh resolutions.
 
@@ -75,12 +72,11 @@ def build_refinement_ratios(
         raise ValueError("All node counts must be positive.")
     if dim < 1:
         raise ValueError("Dimension must be at least 1.")
-    return (nc[1:] / nc[:-1]) ** (1.0 / dim)
+    ratios: np.ndarray = (nc[1:] / nc[:-1]) ** (1.0 / dim)
+    return ratios
 
-def build_romberg_table(
-    values: Union[np.ndarray, list],
-    R: np.ndarray
-) -> np.ndarray:
+
+def build_romberg_table(values: Union[np.ndarray, list], R: np.ndarray) -> np.ndarray:
     """
     Construct a full Richardson extrapolation (Romberg) table.
 
@@ -110,14 +106,15 @@ def build_romberg_table(
 
     for k in range(1, n):
         ratios = _level_ratios(R, k, n - k)
-        orders = pair_orders(E[k-1, :n-k+1], ratios)
+        orders = pair_orders(E[k - 1, : n - k + 1], ratios)
         for i in range(n - k):
-            Ei = E[k-1, i]
-            Ej = E[k-1, i+1]
+            Ei = E[k - 1, i]
+            Ej = E[k - 1, i + 1]
             r, p = ratios[i], orders[i]
             denom = r**p - 1 if np.isfinite(p) else 0
             E[k, i] = Ej + (Ej - Ei) / denom if denom != 0 else np.nan
     return E
+
 
 def build_extrapolation_bounds(E: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     """
@@ -149,10 +146,8 @@ def build_extrapolation_bounds(E: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
 
     return abs_err, rel_err
 
-def build_gci_confidence_bounds(
-    E: np.ndarray,
-    GCI: np.ndarray
-) -> Tuple[np.ndarray, np.ndarray]:
+
+def build_gci_confidence_bounds(E: np.ndarray, GCI: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     """
     Construct symmetric confidence intervals from GCI values.
 
@@ -174,10 +169,8 @@ def build_gci_confidence_bounds(
     upper = E * (1 + GCI / 100.0)
     return lower, upper
 
-def build_order_table(
-    E: np.ndarray,
-    R: np.ndarray
-) -> np.ndarray:
+
+def build_order_table(E: np.ndarray, R: np.ndarray) -> np.ndarray:
     """
     Build observed order-of-accuracy table from Richardson extrapolation data.
 
@@ -197,13 +190,12 @@ def build_order_table(
     P = np.full_like(E, np.nan)
 
     for k in range(1, n):
-        P[k, :n-k] = pair_orders(E[k-1, :n-k+1], _level_ratios(R, k, n - k))
+        P[k, : n - k] = pair_orders(E[k - 1, : n - k + 1], _level_ratios(R, k, n - k))
     return P
 
+
 def build_gci_and_rel_eps(
-    E: np.ndarray,
-    R: np.ndarray,
-    safety_factor: float
+    E: np.ndarray, R: np.ndarray, safety_factor: float
 ) -> Tuple[np.ndarray, np.ndarray]:
     """
     Compute Grid Convergence Index (GCI) and relative error values from Richardson table.
@@ -230,20 +222,23 @@ def build_gci_and_rel_eps(
 
     for k in range(1, n):
         ratios = _level_ratios(R, k, n - k)
-        orders = pair_orders(E[k-1, :n-k+1], ratios)
+        orders = pair_orders(E[k - 1, : n - k + 1], ratios)
         for i in range(n - k):
-            Ei = E[k-1, i]
-            Ej = E[k-1, i+1]
+            Ei = E[k - 1, i]
+            Ej = E[k - 1, i + 1]
             if not (np.isfinite(Ei) and np.isfinite(Ej)):
                 continue
             rel = compute_relative_difference(Ei, Ej)
             Rel[k, i] = rel
-            GCI[k, i] = compute_gci(safety_factor, rel, ratios[i], orders[i]) if np.isfinite(orders[i]) else np.nan
+            GCI[k, i] = (
+                compute_gci(safety_factor, rel, ratios[i], orders[i])
+                if np.isfinite(orders[i])
+                else np.nan
+            )
     return GCI, Rel
 
-def build_gci_ratio_table(
-    GCI: np.ndarray
-) -> np.ndarray:
+
+def build_gci_ratio_table(GCI: np.ndarray) -> np.ndarray:
     """
     Compute the GCI ratio between successive entries in each level.
 
@@ -261,14 +256,13 @@ def build_gci_ratio_table(
     GCI_ratio = np.full_like(GCI, np.nan)
     for k in range(1, n):
         for i in range(n - k - 1):
-            if np.isfinite(GCI[k, i]) and np.isfinite(GCI[k, i+1]):
-                GCI_ratio[k, i] = safe_division(GCI[k, i+1], GCI[k, i])
+            if np.isfinite(GCI[k, i]) and np.isfinite(GCI[k, i + 1]):
+                GCI_ratio[k, i] = safe_division(GCI[k, i + 1], GCI[k, i])
     return GCI_ratio
 
+
 def build_level_flags(
-    diffs: np.ndarray,
-    gci_vals: np.ndarray,
-    asymptotic_ratio: float
+    diffs: np.ndarray, gci_vals: np.ndarray, asymptotic_ratio: float
 ) -> Tuple[bool, bool, bool]:
     """
     Determine flags indicating convergence quality across levels.
@@ -291,7 +285,9 @@ def build_level_flags(
     asymptotic : bool
         True if GCI drops by a factor greater than asymptotic_ratio.
     """
-    monotonic = np.all(diffs > 0) or np.all(diffs < 0)
-    sign_flip = np.any(np.sign(diffs[:-1]) != np.sign(diffs[1:]))
-    asymptotic = np.all(gci_vals[1:] < asymptotic_ratio * gci_vals[:-1]) if len(gci_vals) > 1 else False
+    monotonic = bool(np.all(diffs > 0) or np.all(diffs < 0))
+    sign_flip = bool(np.any(np.sign(diffs[:-1]) != np.sign(diffs[1:])))
+    asymptotic = bool(
+        np.all(gci_vals[1:] < asymptotic_ratio * gci_vals[:-1]) if len(gci_vals) > 1 else False
+    )
     return monotonic, sign_flip, asymptotic

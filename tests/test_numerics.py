@@ -12,7 +12,7 @@ from convergence_verification_program.numerics import (
     calculate_refinement_ratio,
     compute_relative_difference,
     compute_absolute_difference,
-    compute_gci
+    compute_gci,
 )
 from convergence_verification_program.config import set_strict_mode, STRICT_MODE
 
@@ -206,4 +206,3 @@ class TestComputeGCI:
         """Test that invalid denominator returns NaN."""
         gci = compute_gci(1.25, 0.1, 1.0, 0.0)  # r^p - 1 = 0
         assert np.isnan(gci)
-

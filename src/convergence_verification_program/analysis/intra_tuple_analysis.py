@@ -10,16 +10,13 @@ from ..local_intra_tuple_convergence_utils import (
     build_order_table,
     build_gci_and_rel_eps,
     build_level_flags,
-    build_gci_ratio_table,
     build_extrapolation_bounds,
-    build_gci_confidence_bounds
+    build_gci_confidence_bounds,
 )
 
+
 def classify_convergence_type(
-    asymptotic: bool,
-    sign_flip: bool,
-    order: float,
-    order_tol: float
+    asymptotic: bool, sign_flip: bool, order: float, order_tol: float
 ) -> str:
     """
     Classify convergence based on asymptotic trend, oscillation, and order agreement.
@@ -46,6 +43,7 @@ def classify_convergence_type(
         return "oscillatory"
     return "uncertain"
 
+
 def analyze_parameter(
     meshes: List[MeshData],
     parameter: str,
@@ -53,7 +51,7 @@ def analyze_parameter(
     safety_factor: float,
     asymptotic_ratio: float,
     order_tolerance: float = 0.1,
-    expected_order: Optional[float] = None
+    expected_order: Optional[float] = None,
 ) -> List[Dict]:
     """
     Analyze convergence behavior of a given parameter using a sliding window (tuple) approach.
@@ -106,29 +104,38 @@ def analyze_parameter(
     results: List[Dict] = []
 
     for start in range(len(meshes) - n + 1):
-        subset = meshes[start:start + n]
+        subset = meshes[start : start + n]
         try:
             vals = np.array([m.parameters[parameter] for m in subset], dtype=float)
-        except KeyError as e:
+        except KeyError:
             missing_meshes = [m.identifier for m in subset if parameter not in m.parameters]
-            results.append({
-                "mesh_tuple": [m.identifier for m in subset],
-                "error": f"Parameter '{parameter}' not found in mesh(es): {', '.join(missing_meshes)}"
-            })
+            results.append(
+                {
+                    "mesh_tuple": [m.identifier for m in subset],
+                    "error": (
+                        f"Parameter '{parameter}' not found in mesh(es): "
+                        f"{', '.join(missing_meshes)}"
+                    ),
+                }
+            )
             continue
         if np.any(np.isnan(vals)) or np.any(~np.isfinite(vals)):
             nan_meshes = [m.identifier for i, m in enumerate(subset) if not np.isfinite(vals[i])]
-            results.append({
-                "mesh_tuple": [m.identifier for m in subset],
-                "error": f"NaN or non-finite values detected for parameter '{parameter}' in mesh(es): {', '.join(nan_meshes)}"
-            })
+            results.append(
+                {
+                    "mesh_tuple": [m.identifier for m in subset],
+                    "error": (
+                        f"NaN or non-finite values detected for parameter '{parameter}' in "
+                        f"mesh(es): {', '.join(nan_meshes)}"
+                    ),
+                }
+            )
             continue
 
         r = np.asarray(refinement_ratios(subset), dtype=float)
         R = build_romberg_table(vals, r)
         p = build_order_table(R, r)
         GCI, rel_eps = build_gci_and_rel_eps(R, r, safety_factor)
-        GCI_ratio = build_gci_ratio_table(GCI)
         abs_err, rel_err = build_extrapolation_bounds(R)
         gci_lower, gci_upper = build_gci_confidence_bounds(R, GCI)
 
@@ -136,8 +143,8 @@ def analyze_parameter(
         overall_asymptotic = False
         overall_signflip = False
         for lvl in range(1, n):
-            diffs = R[lvl-1, :n-lvl] - R[lvl-1, 1:n-lvl+1]
-            gci_vals = GCI[lvl, :n-lvl]
+            diffs = R[lvl - 1, : n - lvl] - R[lvl - 1, 1 : n - lvl + 1]
+            gci_vals = GCI[lvl, : n - lvl]
             mono, sf, asym = build_level_flags(diffs, gci_vals, asymptotic_ratio)
             monotonic_flags[lvl] = mono
             signflip_flags[lvl] = sf
@@ -149,18 +156,22 @@ def analyze_parameter(
                 overall_signflip = True
 
         lvl = 1
-        order_fp = p[lvl, n-lvl-1]
-        order_avg = float(np.nanmean(p[lvl, :n-lvl]))
-        gci_fp = GCI[lvl, n-lvl-1]
+        order_fp = p[lvl, n - lvl - 1]
+        order_avg = float(np.nanmean(p[lvl, : n - lvl]))
+        gci_fp = GCI[lvl, n - lvl - 1]
         gci_start = GCI[lvl, 0]
-        global_gci = float(safe_division(gci_fp, gci_start)) if gci_start and np.isfinite(gci_start) and np.isfinite(gci_fp) else None
-        
+        global_gci = (
+            float(safe_division(gci_fp, gci_start))
+            if gci_start and np.isfinite(gci_start) and np.isfinite(gci_fp)
+            else None
+        )
+
         # Classify convergence type
         convergence_type = classify_convergence_type(
             asymptotic=overall_asymptotic,
             sign_flip=overall_signflip,
             order=order_fp if np.isfinite(order_fp) else 0.0,
-            order_tol=order_tolerance
+            order_tol=order_tolerance,
         )
 
         # Convert arrays to lists and create dictionary structure for report
@@ -169,12 +180,12 @@ def analyze_parameter(
         p_table_dict = {}
         GCI_table_dict = {}
         for level in range(n):
-            R_table_dict[level] = R[level, :n-level].tolist() if n-level > 0 else []
-            p_table_dict[level] = p[level, :n-level].tolist() if n-level > 0 else []
-            GCI_table_dict[level] = GCI[level, :n-level].tolist() if n-level > 0 else []
+            R_table_dict[level] = R[level, : n - level].tolist() if n - level > 0 else []
+            p_table_dict[level] = p[level, : n - level].tolist() if n - level > 0 else []
+            GCI_table_dict[level] = GCI[level, : n - level].tolist() if n - level > 0 else []
 
         # Calculate errors from abs_extrapolation_error at level 1
-        errors = abs_err[1, :n-1].tolist() if n > 1 else []
+        errors = abs_err[1, : n - 1].tolist() if n > 1 else []
 
         # Convert error arrays to dictionaries
         abs_err_dict = {}
@@ -183,11 +194,15 @@ def analyze_parameter(
         gci_upper_dict = {}
         for level in range(n):
             if level < abs_err.shape[0] and n - level > 0:
-                abs_err_dict[level] = abs_err[level, :n-level].tolist() if n - level > 0 else []
-                rel_err_dict[level] = rel_err[level, :n-level].tolist() if n - level > 0 else []
+                abs_err_dict[level] = abs_err[level, : n - level].tolist() if n - level > 0 else []
+                rel_err_dict[level] = rel_err[level, : n - level].tolist() if n - level > 0 else []
             if level < gci_lower.shape[0] and n - level > 0:
-                gci_lower_dict[level] = gci_lower[level, :n-level].tolist() if n - level > 0 else []
-                gci_upper_dict[level] = gci_upper[level, :n-level].tolist() if n - level > 0 else []
+                gci_lower_dict[level] = (
+                    gci_lower[level, : n - level].tolist() if n - level > 0 else []
+                )
+                gci_upper_dict[level] = (
+                    gci_upper[level, : n - level].tolist() if n - level > 0 else []
+                )
 
         # Validate against expected order if provided
         order_validation = None
@@ -197,30 +212,38 @@ def analyze_parameter(
                 "expected": expected_order,
                 "observed": float(order_fp),
                 "deviation": float(order_deviation),
-                "within_tolerance": order_deviation <= order_tolerance
+                "within_tolerance": order_deviation <= order_tolerance,
             }
 
-        results.append({
-            "mesh_tuple": [m.identifier for m in subset],
-            "refinement_ratios": r.tolist(),
-            "errors": errors,
-            "R_table": R_table_dict,
-            "p_table": p_table_dict,
-            "GCI_table": GCI_table_dict,
-            "rel_eps_table": {lvl: rel_eps[lvl, :n-lvl].tolist() if n-lvl > 0 else [] for lvl in range(n)},
-            "abs_extrapolation_error": abs_err_dict,
-            "rel_extrapolation_error": rel_err_dict,
-            "gci_confidence_lower": gci_lower_dict,
-            "gci_confidence_upper": gci_upper_dict,
-            "order_finest_pair": float(round(order_fp, 3)) if np.isfinite(order_fp) else float('nan'),
-            "order_tuple_avg": float(round(order_avg, 3)) if np.isfinite(order_avg) else float('nan'),
-            "gci_finest_pair": float(round(gci_fp, 3)) if np.isfinite(gci_fp) else float('nan'),
-            "global_gci_ratio": global_gci,
-            "monotonic_table": monotonic_flags,
-            "signflip_table": signflip_flags,
-            "asymptotic_table": asymp_flags,
-            "convergence_type": convergence_type,
-            "order_validation": order_validation,
-        })
+        results.append(
+            {
+                "mesh_tuple": [m.identifier for m in subset],
+                "refinement_ratios": r.tolist(),
+                "errors": errors,
+                "R_table": R_table_dict,
+                "p_table": p_table_dict,
+                "GCI_table": GCI_table_dict,
+                "rel_eps_table": {
+                    lvl: rel_eps[lvl, : n - lvl].tolist() if n - lvl > 0 else [] for lvl in range(n)
+                },
+                "abs_extrapolation_error": abs_err_dict,
+                "rel_extrapolation_error": rel_err_dict,
+                "gci_confidence_lower": gci_lower_dict,
+                "gci_confidence_upper": gci_upper_dict,
+                "order_finest_pair": (
+                    float(round(order_fp, 3)) if np.isfinite(order_fp) else float("nan")
+                ),
+                "order_tuple_avg": (
+                    float(round(order_avg, 3)) if np.isfinite(order_avg) else float("nan")
+                ),
+                "gci_finest_pair": float(round(gci_fp, 3)) if np.isfinite(gci_fp) else float("nan"),
+                "global_gci_ratio": global_gci,
+                "monotonic_table": monotonic_flags,
+                "signflip_table": signflip_flags,
+                "asymptotic_table": asymp_flags,
+                "convergence_type": convergence_type,
+                "order_validation": order_validation,
+            }
+        )
 
     return results
