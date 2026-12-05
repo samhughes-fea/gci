@@ -1,0 +1,14 @@
+# source: illustrative values, not from a real model (shows the input format)
+# quantity: output watched in the mesh study
+# n_elements: number of shell elements in the blade model [-]
+# value: result on that mesh, in the quantity's own units
+quantity,n_elements,value
+tip_deflection_m,12400,4.512
+tip_deflection_m,25100,4.548
+tip_deflection_m,50300,4.566
+first_flap_frequency_hz,12400,0.6283
+first_flap_frequency_hz,25100,0.6247
+first_flap_frequency_hz,50300,0.6229
+lowest_buckling_factor,12400,2.214
+lowest_buckling_factor,25100,2.130
+lowest_buckling_factor,50300,2.088

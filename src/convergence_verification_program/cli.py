@@ -16,6 +16,8 @@ from .study import ConvergenceStudy
 from .standards import AnalysisStandard
 from .report import save_report, save_report_pdf
 from .config import configure_logging, set_strict_mode
+from .csv_input import load_meshes_from_csv
+from .summary import gci_summary_markdown
 
 # Security limits
 MAX_JSON_FILE_SIZE = 100 * 1024 * 1024  # 100 MB
@@ -260,13 +262,19 @@ def main() -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     
-    parser.add_argument('--input', '-i', type=str, required=True, help='Path to JSON file containing mesh data')
+    parser.add_argument('--input', '-i', type=str, required=True, help='Path to a JSON file of mesh data, or a CSV file with columns '
+                        'quantity, value, and n_elements or h')
     parser.add_argument('--standard', '-s', type=str, default='ASME', help='Convergence standard (ASME, NASA, CUSTOM)')
     parser.add_argument('--output', '-o', type=str, default=None, help='Output file path')
     parser.add_argument('--format', '-f', type=str, choices=['txt', 'md', 'pdf', 'latex'], default='md', help='Output format')
     parser.add_argument('--tuple-size', '-t', type=int, default=3, help='Number of meshes per tuple')
     parser.add_argument('--plots', '-p', action='store_true', help='Generate plot files')
     parser.add_argument('--plot-dir', type=str, default='plots', help='Directory for plot output')
+    parser.add_argument('--dim', type=int, choices=(1, 2, 3), default=2,
+                        help='Mesh dimension for CSV element counts: 2 for shell or plane '
+                        'meshes (default), 3 for solid meshes')
+    parser.add_argument('--summary', action='store_true',
+                        help='Print a GCI table (three finest meshes per quantity) as Markdown')
     parser.add_argument('--verbose', '-v', action='store_true', help='Enable verbose output')
     parser.add_argument('--enable-logging', action='store_true', help='Enable detailed log file output')
     parser.add_argument('--log-file', type=str, default='convergence_analysis.log', help='Path to log file')
@@ -285,7 +293,10 @@ def main() -> None:
             print(f"Loading meshes from: {json_path}")
         
         try:
-            meshes = load_meshes_from_json(json_path)
+            if json_path.suffix.lower() == '.csv':
+                meshes = load_meshes_from_csv(json_path, dim=args.dim)
+            else:
+                meshes = load_meshes_from_json(json_path)
         except (FileNotFoundError, ValueError) as e:
             print(f"Error loading mesh data: {e}", file=sys.stderr)
             print("\nTroubleshooting tips:", file=sys.stderr)
@@ -334,6 +345,9 @@ def main() -> None:
                 traceback.print_exc()
             sys.exit(1)
         
+        if args.summary:
+            print(gci_summary_markdown(meshes, safety_factor=study.validator.parameters.safety_factor))
+
         if args.output:
             output_path = _validate_file_path(Path(args.output))
         else:

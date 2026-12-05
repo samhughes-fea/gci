@@ -76,7 +76,19 @@ converge-checker --input meshes.json --standard ASME --output report.md
 
 # Generate plots and PDF report
 converge-checker --input meshes.json --standard ASME --format pdf --plots
+
+# Long-format CSV, shell meshes: print the mesh-convergence table
+converge-checker --input examples/data/blade-mesh-study.csv --dim 2 --summary
 ```
+
+A CSV input has one row per mesh and per quantity, with columns `quantity`,
+`value`, and `n_elements` (a count) or `h` (an element size). Lines starting
+with `#` hold the source and units. `--dim` turns counts into sizes,
+h = N^(-1/dim): 2 for shell or plane meshes, 3 for solid meshes. `--summary`
+prints, for each quantity, the GCI over its three finest meshes as a Markdown
+table (φ1–φ3, r21, r32, p, φ_ext, e_a, e_ext, GCI_fine, asymptotic ratio and
+convergence type), ready for a paper's mesh-convergence table. Aim for
+refinement ratios above 1.3.
 
 ## License
 

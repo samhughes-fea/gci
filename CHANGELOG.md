@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the three-mesh GCI with extrapolated value, oscillation and converged-result handling,
   the asymptotic-range check and a fixed-order option. Tested against Celik et al. (2008) Table 1.
 - `observed_order` and `size_from_count` helpers.
+- CSV input (`csv_input.load_meshes_from_csv`): `quantity,value` with `n_elements` or `h`,
+  `#` comment lines; CLI `--dim` for counts.
+- `summary.gci_summary_markdown` and CLI `--summary`: a Markdown GCI table, one row per
+  quantity over its three finest meshes.
 - `MeshData.h`: give a representative element size instead of a node count.
 
 ### Removed
