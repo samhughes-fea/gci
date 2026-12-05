@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-05
+
+### Fixed
+
+- **Observed order of convergence**: v0.1.0 took the order from one pair of meshes as
+  `log|phi_i - phi_j| / log r`, which depends on the units of the result (a clean
+  second-order sequence gave p = -9.06, or 0.91 when scaled by 1000) and made every GCI,
+  Richardson extrapolation and convergence class wrong. The order now comes from three
+  meshes by the fixed-point procedure of Celik et al. (2008), and each pair takes the order
+  of the triple that ends at it.
+- Higher Richardson-table levels use the refinement ratio of the meshes they belong to.
+
+### Added
+
+- `grid_convergence_index(h, values)` and `GCIResult` (`convergence_verification_program.gci`):
+  the three-mesh GCI with extrapolated value, oscillation and converged-result handling,
+  the asymptotic-range check and a fixed-order option. Tested against Celik et al. (2008) Table 1.
+- `observed_order` and `size_from_count` helpers.
+- `MeshData.h`: give a representative element size instead of a node count.
+
+### Removed
+
+- `numerics.compute_local_order` (the wrong pair-wise order).
+
 ## [0.1.0] - 2024-11-17
 
 ### Added

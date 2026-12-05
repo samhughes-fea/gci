@@ -1,6 +1,6 @@
 [project]
 name = "convergence_verification_program"
-version = "0.1.0"
+version = "0.2.0"
 description = "A modular toolkit for convergence verification and uncertainty quantification."
 authors = [
   { name = "Sam Hughes", email = "s1834431@ed.ac.uk" }

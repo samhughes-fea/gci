@@ -57,6 +57,17 @@ from convergence_verification_program.report import save_report
 save_report(results, "convergence_report.md")
 ```
 
+### One result on three meshes
+
+```python
+from convergence_verification_program import grid_convergence_index
+
+g = grid_convergence_index(h=[0.01, 0.02, 0.04], values=[1.0001, 1.0004, 1.0016])
+print(g.order, g.extrapolated, g.gci)   # observed order, extrapolated value, GCI (fraction)
+```
+
+`MeshData` takes either `node_count` (with `dim`) or a representative element size `h`.
+
 ### Using the CLI
 
 ```bash

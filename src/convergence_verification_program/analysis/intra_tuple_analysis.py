@@ -3,10 +3,9 @@
 from typing import List, Dict, Optional
 import numpy as np
 
-from ..mesh import MeshData
+from ..mesh import MeshData, refinement_ratios
 from ..numerics import safe_division
 from ..local_intra_tuple_convergence_utils import (
-    build_refinement_ratios,
     build_romberg_table,
     build_order_table,
     build_gci_and_rel_eps,
@@ -133,7 +132,7 @@ def analyze_parameter(
             )
             continue
 
-        r = build_refinement_ratios([m.node_count for m in subset], subset[0].dim)
+        r = np.asarray(refinement_ratios(subset), dtype=float)
         R = build_romberg_table(vals, r)
         p = build_order_table(R, r)
         GCI, rel_eps = build_gci_and_rel_eps(R, r, safety_factor)
@@ -163,7 +162,7 @@ def analyze_parameter(
         gci_start = GCI[lvl, 0]
         global_gci = (
             float(safe_division(gci_fp, gci_start))
-            if gci_start and np.isfinite(gci_start)
+            if gci_start and np.isfinite(gci_start) and np.isfinite(gci_fp)
             else None
         )
 

@@ -1,0 +1,110 @@
+"""Three-mesh GCI (Celik et al. 2008) and the observed order a study reports."""
+
+import math
+
+import pytest
+
+from convergence_verification_program import (
+    AnalysisStandard,
+    ConvergenceStudy,
+    MeshData,
+    grid_convergence_index,
+    observed_order,
+)
+from convergence_verification_program.gci import size_from_count
+
+
+@pytest.mark.parametrize(
+    "h, p", [((1.0, 2.0, 4.0), 2.0), ((1.0, 1.5, 2.4), 1.7), ((0.3, 0.45, 0.6), 1.0)]
+)
+def test_gci_recovers_the_order_and_limit_of_a_power_law(h, p):
+    phi0, c = 2.0, 3.0
+    values = [phi0 + c * hk**p for hk in h]
+    g = grid_convergence_index(h[::-1], values[::-1])  # any order in
+    assert g.h == tuple(h) and g.fine == pytest.approx(values[0])
+    assert g.order == pytest.approx(p, rel=1e-8)
+    assert g.extrapolated == pytest.approx(phi0, rel=1e-8)
+    r21 = h[1] / h[0]
+    assert g.gci == pytest.approx(
+        1.25 * abs((values[1] - values[0]) / values[0]) / (r21**p - 1.0), rel=1e-8
+    )
+    assert g.asymptotic_ratio == pytest.approx(1.0, rel=1e-6)
+    low, high = g.band
+    assert low < phi0 + 1.25 * c * h[0] ** p and high > values[0] > phi0
+    assert not g.oscillatory and not g.converged and g.in_asymptotic_range()
+
+
+def test_celik_2008_worked_example():
+    """Table 1 of Celik et al. (2008), column phi = dimensionless reattachment length."""
+    h = [size_from_count(n, 2) for n in (18000, 8000, 4500)]
+    g = grid_convergence_index(h, [6.063, 5.972, 5.863])
+    assert g.order == pytest.approx(1.53, abs=0.01)
+    assert g.extrapolated == pytest.approx(6.1685, abs=1e-3)
+    assert g.relative_error == pytest.approx(0.015, abs=5e-4)
+    assert g.extrapolated_error == pytest.approx(0.017, abs=5e-4)
+    assert g.gci == pytest.approx(0.022, abs=5e-4)
+
+
+def test_gci_flags_oscillation_and_convergence():
+    g = grid_convergence_index([1.0, 2.0, 4.0], [1.0, 1.1, 0.7])
+    assert g.oscillatory and g.order > 0.0 and g.gci > 0.0
+    assert not grid_convergence_index(
+        [1.0, 1.5, 2.25], [-0.37494, -0.37465, -0.37458]
+    ).in_asymptotic_range()
+    g = grid_convergence_index([1.0, 2.0, 4.0], [5.0, 5.0 + 1e-12, 5.0 - 1e-12])
+    assert g.converged and g.gci == 0.0 and g.extrapolated == 5.0
+    g = grid_convergence_index([1.0, 2.0, 4.0], [1e-15, -2e-15, 3e-15], atol=1e-12)
+    assert g.converged
+    g = grid_convergence_index([1.0, 2.0, 4.0], [1.0, 1.0, 1.5])
+    assert math.isnan(g.order) and math.isnan(g.gci)
+    with pytest.raises(ValueError):
+        grid_convergence_index([1.0, 1.0, 2.0], [1.0, 2.0, 3.0])
+    with pytest.raises(ValueError):
+        grid_convergence_index([1.0, 2.0], [1.0, 2.0])
+
+
+def test_gci_with_a_fixed_order():
+    g = grid_convergence_index([1.0, 2.0, 4.0], [1.1, 1.4, 2.6], order=2.0, safety_factor=3.0)
+    assert g.order == 2.0 and g.gci == pytest.approx(3.0 * (0.3 / 1.1) / 3.0)
+
+
+def test_observed_order_does_not_depend_on_the_units_of_the_result():
+    for scale in (1e-6, 1.0, 1e6):
+        e21, e32 = scale * (1 / 1600 - 1 / 6400), scale * (1 / 400 - 1 / 1600)
+        assert observed_order(2.0, 2.0, e21, e32) == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1000.0])
+@pytest.mark.parametrize("by", ["count", "h"])
+def test_study_reports_the_true_order(scale, by):
+    meshes = []
+    for n in (10, 20, 40, 80):
+        size = {"node_count": n} if by == "count" else {"h": 1.0 / n}
+        meshes.append(
+            MeshData(
+                identifier=f"m{n}", dim=1, parameters={"phi": scale * (1 + (1 / n) ** 2)}, **size
+            )
+        )
+    report = ConvergenceStudy(
+        meshes[::-1], standard=AnalysisStandard.ASME_VV20_2009
+    ).perform_analysis()
+    tuples = report["parameters"]["phi"]["tuples"]
+    assert [t["order_finest_pair"] for t in tuples] == [2.0, 2.0]
+    # GCI in percent on the finest pair (h = 1/40 -> 1/80): 1.25 * e_a / (2^2 - 1)
+    e_a = (1 / 1600 - 1 / 6400) / (1 + 1 / 6400)
+    assert tuples[-1]["gci_finest_pair"] == pytest.approx(100 * 1.25 * e_a / 3.0, abs=1e-3)
+
+
+def test_a_study_cannot_mix_sizes_and_counts():
+    meshes = [
+        MeshData(identifier="a", node_count=10, parameters={"phi": 1.0}),
+        MeshData(identifier="b", h=0.05, parameters={"phi": 1.1}),
+        MeshData(identifier="c", node_count=40, parameters={"phi": 1.2}),
+    ]
+    with pytest.raises(ValueError):
+        ConvergenceStudy(meshes, standard=AnalysisStandard.ASME_VV20_2009)
+
+
+def test_a_mesh_needs_a_size():
+    with pytest.raises(ValueError):
+        MeshData(identifier="a", parameters={"phi": 1.0})
