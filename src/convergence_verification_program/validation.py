@@ -2,10 +2,9 @@
 
 from typing import List, Dict, Set
 import logging
-from .mesh import MeshData
+from .mesh import MeshData, refinement_ratios
 from .standards import StandardParameters
 from .exceptions import InvalidRefinementSequenceError, InvalidMeshParameterError
-from .numerics import calculate_refinement_ratio
 from . import config
 
 # Configure logger
@@ -74,7 +73,7 @@ def validate_mesh_sequence(
             if strict:
                 raise InvalidRefinementSequenceError(msg)
 
-        if m1.node_count <= 0 or m2.node_count <= 0:
+        if (m1.node_count is not None and m1.node_count <= 0) or (m2.node_count is not None and m2.node_count <= 0):
             msg = f"Non-positive node count in mesh pair: {m1.identifier}, {m2.identifier}"
             if config.ENABLE_LOGGING:
                 logger.error(msg)
@@ -90,7 +89,7 @@ def validate_mesh_sequence(
             })
             continue
 
-        ratio = calculate_refinement_ratio(m1.node_count, m2.node_count, dim)
+        ratio = refinement_ratios([m1, m2])[0]
         valid = parameters.min_refinement <= ratio <= parameters.max_refinement
 
         message = "OK" if valid else (

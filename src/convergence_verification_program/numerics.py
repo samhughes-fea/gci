@@ -148,30 +148,6 @@ def calculate_refinement_ratio(
     ratio = (f / c) ** (1.0 / dim)
     return ratio.item() if ratio.shape == () else ratio
 
-def compute_local_order(Ei: float, Ej: float, r: float, eps: float = 1e-12) -> float:
-    """
-    Estimate the observed order of convergence between two mesh levels.
-
-    Parameters
-    ----------
-    Ei : float
-        Solution on coarser mesh.
-    Ej : float
-        Solution on finer mesh.
-    r : float
-        Local refinement ratio.
-    eps : float, optional
-        Threshold for difference magnitude (default: 1e-12).
-
-    Returns
-    -------
-    float
-        Observed order `p`, or NaN if invalid.
-    """
-    if r > 0 and abs(Ei - Ej) > eps:
-        return safe_log(abs(Ei - Ej), eps) / safe_log(r, eps)
-    return np.nan
-
 def compute_relative_difference(a: float, b: float, eps: float = 1e-12) -> float:
     """
     Compute the relative difference |a - b| / |b| with division safety.

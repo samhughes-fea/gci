@@ -4,7 +4,7 @@ from typing import List, Dict, Optional
 import warnings
 import logging
 
-from .mesh import MeshData
+from .mesh import MeshData, sort_coarse_to_fine, refinement_ratios as mesh_refinement_ratios
 from .standards import StandardValidator, AnalysisStandard
 from .validation import (
     validate_mesh_sequence,
@@ -79,7 +79,7 @@ class ConvergenceStudy:
     ):
         if len(meshes) < tuple_size:
             raise ValueError(f"Require at least {tuple_size} meshes, got {len(meshes)}.")
-        self.meshes = sorted(meshes, key=lambda m: m.node_count)
+        self.meshes = sort_coarse_to_fine(meshes)
         self.validator = StandardValidator.from_standard(standard)
         self.tuple_size = tuple_size
         self.results: Optional[Dict] = None
@@ -139,14 +139,8 @@ class ConvergenceStudy:
             logger.debug(f"Refinement ratio validation passed: {len(validation_report)} pairs validated")
         
         # Compute global per-mesh refinement ratios
-        from .numerics import calculate_refinement_ratio
         refinement_ratios = []
-        for i in range(len(self.meshes) - 1):
-            ratio = calculate_refinement_ratio(
-                self.meshes[i].node_count,
-                self.meshes[i + 1].node_count,
-                self.meshes[i].dim
-            )
+        for i, ratio in enumerate(mesh_refinement_ratios(self.meshes)):
             refinement_ratios.append({
                 "from": self.meshes[i].identifier,
                 "to": self.meshes[i + 1].identifier,

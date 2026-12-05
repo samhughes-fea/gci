@@ -10,7 +10,6 @@ from convergence_verification_program.numerics import (
     safe_division,
     safe_log,
     calculate_refinement_ratio,
-    compute_local_order,
     compute_relative_difference,
     compute_absolute_difference,
     compute_gci
@@ -154,31 +153,6 @@ class TestCalculateRefinementRatio:
         """Test that invalid dimension raises ValueError."""
         with pytest.raises(ValueError):
             calculate_refinement_ratio(1000, 2000, 0)
-
-
-class TestComputeLocalOrder:
-    """Test cases for compute_local_order function."""
-
-    def test_compute_order(self):
-        """Test order computation for known values."""
-        # For second-order convergence with r=2, order should be ~2
-        Ei = 1.0
-        Ej = 0.25  # Should give order ~2 for r=2
-        r = 2.0
-        order = compute_local_order(Ei, Ej, r)
-        # Expected: log(|1.0 - 0.25|) / log(2) = log(0.75) / log(2) ≈ -0.415
-        # But this is a simplified test - actual order depends on error values
-        assert np.isfinite(order)
-
-    def test_order_with_small_difference(self):
-        """Test that very small differences return NaN."""
-        order = compute_local_order(1.0, 1.0, 2.0)
-        assert np.isnan(order)
-
-    def test_order_with_invalid_ratio(self):
-        """Test that invalid ratio returns NaN."""
-        order = compute_local_order(1.0, 0.5, 0.0)
-        assert np.isnan(order)
 
 
 class TestComputeRelativeDifference:

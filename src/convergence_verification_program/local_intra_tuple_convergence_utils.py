@@ -7,12 +7,44 @@ from .numerics import (
     safe_division,
     safe_log,
     calculate_refinement_ratio,
-    compute_local_order,
     compute_relative_difference,
     compute_absolute_difference,
     compute_gci
 )
 from .standards import StandardParameters
+from .gci import observed_order
+
+
+def pair_orders(row: np.ndarray, ratios: np.ndarray) -> np.ndarray:
+    """Observed order for each consecutive pair of a coarse-to-fine sequence of results.
+
+    The order of convergence needs three results (Celik et al. 2008): pair ``i`` (results
+    ``i`` and ``i + 1``) takes the order of the triple that ends at it, ``(i - 1, i, i + 1)``,
+    or for the first pair the triple ``(0, 1, 2)``. ``ratios[i]`` is the refinement ratio
+    h_i / h_{i+1} (> 1) between results ``i`` and ``i + 1``. Fewer than three finite results
+    give nan everywhere.
+    """
+    v = np.asarray(row, dtype=float)
+    m = v.shape[0]
+    out = np.full(max(m - 1, 0), np.nan)
+    if m < 3:
+        return out
+    for i in range(m - 1):
+        j = i - 1 if i >= 1 else 0
+        c, md, f = v[j], v[j + 1], v[j + 2]
+        if not (np.isfinite(c) and np.isfinite(md) and np.isfinite(f)):
+            continue
+        out[i] = observed_order(float(ratios[j + 1]), float(ratios[j]), float(md - f), float(c - md))
+    return out
+
+
+def _level_ratios(R: np.ndarray, k: int, count: int) -> np.ndarray:
+    """Ratios between consecutive entries of row ``k - 1`` of the Richardson table.
+
+    Entry ``i`` of row ``k - 1`` is an estimate on mesh ``i + k - 1`` (its finest), so the
+    pair ``(i, i + 1)`` is refined by ``R[i + k - 1]``.
+    """
+    return np.asarray([R[i + k - 1] for i in range(count)], dtype=float)
 
 def build_refinement_ratios(
     node_counts: Union[np.ndarray, list],
@@ -69,7 +101,7 @@ def build_romberg_table(
     -----
     Extrapolation uses:
         E[k, i] = E[k-1, i+1] + (E[k-1, i+1] - E[k-1, i]) / (r^p - 1),
-    where `p` is the locally estimated order of convergence.
+    where `p` is the observed order of the triple ending at the pair (``pair_orders``).
     """
     v = np.asarray(values, dtype=float)
     n = v.shape[0]
@@ -77,11 +109,12 @@ def build_romberg_table(
     E[0, :n] = v
 
     for k in range(1, n):
+        ratios = _level_ratios(R, k, n - k)
+        orders = pair_orders(E[k-1, :n-k+1], ratios)
         for i in range(n - k):
             Ei = E[k-1, i]
             Ej = E[k-1, i+1]
-            r = R[i]
-            p = compute_local_order(Ei, Ej, r)
+            r, p = ratios[i], orders[i]
             denom = r**p - 1 if np.isfinite(p) else 0
             E[k, i] = Ej + (Ej - Ei) / denom if denom != 0 else np.nan
     return E
@@ -164,8 +197,7 @@ def build_order_table(
     P = np.full_like(E, np.nan)
 
     for k in range(1, n):
-        for i in range(n - k):
-            P[k, i] = compute_local_order(E[k-1, i], E[k-1, i+1], R[i])
+        P[k, :n-k] = pair_orders(E[k-1, :n-k+1], _level_ratios(R, k, n - k))
     return P
 
 def build_gci_and_rel_eps(
@@ -197,13 +229,16 @@ def build_gci_and_rel_eps(
     Rel = np.full_like(E, np.nan)
 
     for k in range(1, n):
+        ratios = _level_ratios(R, k, n - k)
+        orders = pair_orders(E[k-1, :n-k+1], ratios)
         for i in range(n - k):
             Ei = E[k-1, i]
             Ej = E[k-1, i+1]
+            if not (np.isfinite(Ei) and np.isfinite(Ej)):
+                continue
             rel = compute_relative_difference(Ei, Ej)
             Rel[k, i] = rel
-            p = compute_local_order(Ei, Ej, R[i])
-            GCI[k, i] = compute_gci(safety_factor, rel, R[i], p)
+            GCI[k, i] = compute_gci(safety_factor, rel, ratios[i], orders[i]) if np.isfinite(orders[i]) else np.nan
     return GCI, Rel
 
 def build_gci_ratio_table(
@@ -226,7 +261,8 @@ def build_gci_ratio_table(
     GCI_ratio = np.full_like(GCI, np.nan)
     for k in range(1, n):
         for i in range(n - k - 1):
-            GCI_ratio[k, i] = safe_division(GCI[k, i+1], GCI[k, i])
+            if np.isfinite(GCI[k, i]) and np.isfinite(GCI[k, i+1]):
+                GCI_ratio[k, i] = safe_division(GCI[k, i+1], GCI[k, i])
     return GCI_ratio
 
 def build_level_flags(
