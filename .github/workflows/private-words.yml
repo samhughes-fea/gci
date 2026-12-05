@@ -15,8 +15,8 @@ permissions:
 
 jobs:
   private-words:
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-private-words.yml@b0aa54764f713ca8127b5126eb3e86bcbaa50080 # pinned by the sync
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-private-words.yml@809ca912d59967ab6ef11f82e9ccacf09399b668 # pinned by the sync
     with:
-      guidelines-ref: "b0aa54764f713ca8127b5126eb3e86bcbaa50080"
+      guidelines-ref: "809ca912d59967ab6ef11f82e9ccacf09399b668"
     secrets:
       PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
