@@ -12,7 +12,7 @@ from . import config
 logger = logging.getLogger(__name__)
 if config.ENABLE_LOGGING:
     handler = logging.FileHandler(config.LOG_FILE)
-    handler.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
+    handler.setFormatter(logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s"))
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG)
 
@@ -21,7 +21,7 @@ def validate_mesh_sequence(
     meshes: List[MeshData],
     parameters: StandardParameters,
     strict: bool = True,
-    verbose: bool = False
+    verbose: bool = False,
 ) -> List[Dict]:
     """
     Validate mesh refinement ratios using per-mesh dimension.
@@ -82,40 +82,48 @@ def validate_mesh_sequence(
                 print(f"[Validation Error] {msg}")
             if strict:
                 raise InvalidRefinementSequenceError(msg)
-            report.append({
-                "index": i,
-                "meshes": (m1.identifier, m2.identifier),
-                "status": "invalid_node_count",
-                "message": msg
-            })
+            report.append(
+                {
+                    "index": i,
+                    "meshes": (m1.identifier, m2.identifier),
+                    "status": "invalid_node_count",
+                    "message": msg,
+                }
+            )
             continue
 
         ratio = calculate_refinement_ratio(m1.node_count, m2.node_count, dim)
         valid = parameters.min_refinement <= ratio <= parameters.max_refinement
 
-        message = "OK" if valid else (
-            f"Refinement ratio {ratio:.2f} outside allowed range "
-            f"[{parameters.min_refinement}, {parameters.max_refinement}]"
+        message = (
+            "OK"
+            if valid
+            else (
+                f"Refinement ratio {ratio:.2f} outside allowed range "
+                f"[{parameters.min_refinement}, {parameters.max_refinement}]"
+            )
         )
 
         if verbose:
             outcome = "✔ PASSED" if valid else "✖ FAILED"
-            print(f"[Check {i}] {m1.identifier} ➝ {m2.identifier} | "
-                  f"r = {ratio:.3f} | dim = {dim} | {outcome} — {message}")
+            print(
+                f"[Check {i}] {m1.identifier} ➝ {m2.identifier} | "
+                f"r = {ratio:.3f} | dim = {dim} | {outcome} — {message}"
+            )
 
         result = {
             "index": i,
             "meshes": (m1.identifier, m2.identifier),
             "refinement_ratio": ratio,
             "valid": valid,
-            "message": message
+            "message": message,
         }
 
         if not valid:
             if config.ENABLE_LOGGING:
                 logger.warning(result["message"])
             if strict:
-                raise InvalidRefinementSequenceError(result["message"], details=result)
+                raise InvalidRefinementSequenceError(message, details=result)
 
         report.append(result)
 
@@ -140,31 +148,35 @@ def validate_parameter_consistency(meshes: List[MeshData], strict: bool = True) 
     """
     if not meshes:
         return
-    
+
     # Get parameter names from first mesh
     reference_params: Set[str] = set(meshes[0].parameters.keys())
-    
+
     for i, mesh in enumerate(meshes[1:], start=1):
         mesh_params: Set[str] = set(mesh.parameters.keys())
-        
+
         if mesh_params != reference_params:
             missing = reference_params - mesh_params
             extra = mesh_params - reference_params
-            
+
             msg = (
-                f"Mesh '{mesh.identifier}' has inconsistent parameters compared to reference mesh '{meshes[0].identifier}'. "
+                f"Mesh '{mesh.identifier}' has inconsistent parameters compared to reference "
+                f"mesh '{meshes[0].identifier}'. "
                 f"Missing: {sorted(missing)}. Extra: {sorted(extra)}."
             )
-            
+
             if config.ENABLE_LOGGING:
                 logger.error(msg)
             if strict or config.STRICT_MODE:
-                raise InvalidMeshParameterError(msg, details={
-                    "reference_mesh": meshes[0].identifier,
-                    "inconsistent_mesh": mesh.identifier,
-                    "missing_parameters": sorted(missing),
-                    "extra_parameters": sorted(extra)
-                })
+                raise InvalidMeshParameterError(
+                    msg,
+                    details={
+                        "reference_mesh": meshes[0].identifier,
+                        "inconsistent_mesh": mesh.identifier,
+                        "missing_parameters": sorted(missing),
+                        "extra_parameters": sorted(extra),
+                    },
+                )
 
 
 def validate_dimension_consistency(meshes: List[MeshData], strict: bool = True) -> None:
@@ -185,25 +197,29 @@ def validate_dimension_consistency(meshes: List[MeshData], strict: bool = True) 
     """
     if not meshes:
         return
-    
+
     reference_dim = meshes[0].dim
-    
+
     for mesh in meshes[1:]:
         if mesh.dim != reference_dim:
             msg = (
                 f"Mesh '{mesh.identifier}' has dimension {mesh.dim}, but reference mesh "
-                f"'{meshes[0].identifier}' has dimension {reference_dim}. All meshes must have the same dimension."
+                f"'{meshes[0].identifier}' has dimension {reference_dim}. All meshes must have "
+                "the same dimension."
             )
-            
+
             if config.ENABLE_LOGGING:
                 logger.error(msg)
             if strict or config.STRICT_MODE:
-                raise InvalidRefinementSequenceError(msg, details={
-                    "reference_mesh": meshes[0].identifier,
-                    "reference_dimension": reference_dim,
-                    "inconsistent_mesh": mesh.identifier,
-                    "inconsistent_dimension": mesh.dim
-                })
+                raise InvalidRefinementSequenceError(
+                    msg,
+                    details={
+                        "reference_mesh": meshes[0].identifier,
+                        "reference_dimension": reference_dim,
+                        "inconsistent_mesh": mesh.identifier,
+                        "inconsistent_dimension": mesh.dim,
+                    },
+                )
 
 
 def validate_mesh_identifier_uniqueness(meshes: List[MeshData], strict: bool = True) -> None:
@@ -224,14 +240,14 @@ def validate_mesh_identifier_uniqueness(meshes: List[MeshData], strict: bool = T
     """
     identifiers = [mesh.identifier for mesh in meshes]
     duplicates = [id for id in identifiers if identifiers.count(id) > 1]
-    
+
     if duplicates:
         unique_duplicates = list(set(duplicates))
         msg = f"Duplicate mesh identifiers found: {unique_duplicates}"
-        
+
         if config.ENABLE_LOGGING:
             logger.error(msg)
         if strict or config.STRICT_MODE:
-            raise InvalidRefinementSequenceError(msg, details={
-                "duplicate_identifiers": unique_duplicates
-            })
+            raise InvalidRefinementSequenceError(
+                msg, details={"duplicate_identifiers": unique_duplicates}
+            )

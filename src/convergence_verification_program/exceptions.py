@@ -1,11 +1,14 @@
 # src\convergence_verification_program\exceptions.py
 
+from typing import Optional
+
+
 class ConvergenceAnalysisError(Exception):
     """
     Base exception for all convergence analysis errors.
     """
 
-    def __init__(self, message: str, details: dict = None):
+    def __init__(self, message: str, details: Optional[dict] = None):
         """
         Parameters
         ----------
@@ -26,9 +29,7 @@ class ConvergenceAnalysisError(Exception):
 
     def __repr__(self):
         return (
-            f"{self.__class__.__name__}("
-            f"message={self.message!r}, "
-            f"details={self.details!r})"
+            f"{self.__class__.__name__}(" f"message={self.message!r}, " f"details={self.details!r})"
         )
 
 
