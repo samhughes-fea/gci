@@ -1,0 +1,23 @@
+# Synced from the shared development standard 0.2.1. Edit it there, not here.
+name: codeql
+
+# Static security analysis of the Python source and the workflows (shared).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 5 * * 1"
+
+permissions:
+  security-events: write
+  contents: read
+  actions: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  analyze:
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-codeql.yml@b0aa54764f713ca8127b5126eb3e86bcbaa50080 # pinned by the sync

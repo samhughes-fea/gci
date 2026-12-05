@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "convergence_verification_program: grid convergence index and observed order"
+type: software
+authors:
+  - family-names: Hughes
+    given-names: Sam
+version: 0.2.0
+license: MIT
+repository-code: "https://github.com/samhughes-fea/convergence_verification_program"
+abstract: >-
+  Discretisation error from a sequence of refined meshes: the observed order of
+  convergence, the Richardson-extrapolated value and the grid convergence index
+  of Celik et al. (2008), with standards checks, reports and plots.
+keywords:
+  - grid convergence index
+  - mesh convergence
+  - Richardson extrapolation
+  - verification
+references:
+  - type: article
+    authors:
+      - family-names: Celik
+        given-names: Ishmail B.
+      - family-names: Ghia
+        given-names: Urmila
+      - family-names: Roache
+        given-names: Patrick J.
+      - family-names: Freitas
+        given-names: Christopher J.
+      - family-names: Coleman
+        given-names: Hugh
+      - family-names: Raad
+        given-names: Peter E.
+    title: "Procedure for estimation and reporting of uncertainty due to discretization in CFD applications"
+    journal: "Journal of Fluids Engineering"
+    volume: 130
+    issue: 7
+    start: "078001"
+    year: 2008

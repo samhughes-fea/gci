@@ -1,0 +1,34 @@
+# Synced from the shared development standard 0.2.1. Edit it there, not here.
+name: label-sync
+
+# Applies the shared labels, an `area:` label per scope and the repository's own
+# labels, and deletes any other label. The values come from the guidelines'
+# repos.yml; change them there. It runs when the sync changes this file (a new
+# scope, or a change to the shared labels moving the pin below), and weekly to
+# remove labels made by hand.
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/label-sync.yml"]
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  sync:
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-label-sync.yml@b0aa54764f713ca8127b5126eb3e86bcbaa50080 # pinned by the sync
+    with:
+      guidelines-ref: "b0aa54764f713ca8127b5126eb3e86bcbaa50080"
+      areas: |
+        {
+          "gci": "Three-mesh grid convergence index and observed order (gci.py, numerics.py)",
+          "study": "Sliding-window convergence study over a mesh sequence (study.py, analysis/)",
+          "mesh": "Mesh data, sizes and refinement checks (mesh.py, validation.py)",
+          "standards": "ASME, NASA and custom analysis standards (standards.py)",
+          "report": "Text, Markdown, LaTeX and PDF reports and plots (report.py, plotting.py)",
+          "cli": "The converge-checker command line (cli.py)"
+        }
+      labels: "[]"

@@ -1,13 +1,14 @@
 [project]
 name = "convergence_verification_program"
-version = "0.2.0"
+dynamic = ["version"]
 description = "A modular toolkit for convergence verification and uncertainty quantification."
 authors = [
-  { name = "Sam Hughes", email = "s1834431@ed.ac.uk" }
+  { name = "Sam Hughes", email = "s.hughes@ed.ac.uk" }
 ]
 readme = "README.md"
-requires-python = ">=3.10"
-license = { file = "LICENSE.txt" }
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 
 dependencies = [
     "numpy>=1.23",
@@ -20,7 +21,6 @@ classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Science/Research",
   "Programming Language :: Python :: 3",
-  "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
   "Topic :: Scientific/Engineering",
   "Typing :: Typed"
@@ -39,37 +39,37 @@ docs = [
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
-    "black>=23.0.0",
-    "flake8>=6.0.0",
-    "mypy>=1.0.0"
+    "build>=1.0",
+    "twine>=5",
 ]
 all = [
-    "weasyprint>=59.0",
-    "mkdocs>=1.5.0",
-    "mkdocs-material>=9.0.0",
-    "mkdocstrings[python]>=0.23.0",
-    "pymdown-extensions>=10.0",
-    "pytest>=7.0.0",
-    "pytest-cov>=4.0.0",
-    "black>=23.0.0",
-    "flake8>=6.0.0",
-    "mypy>=1.0.0"
+    "convergence_verification_program[pdf,docs,dev]",
 ]
 
 [project.scripts]
 converge-checker = "convergence_verification_program.cli:main"
 
 [project.urls]
-Repository = "https://github.com/samhughes/convergence_verification_program"
-Documentation = "https://github.com/samhughes/convergence_verification_program#readme"
-Issues = "https://github.com/samhughes/convergence_verification_program/issues"
+Repository = "https://github.com/samhughes-fea/convergence_verification_program"
+Documentation = "https://github.com/samhughes-fea/convergence_verification_program#readme"
+Issues = "https://github.com/samhughes-fea/convergence_verification_program/issues"
+Changelog = "https://github.com/samhughes-fea/convergence_verification_program/blob/main/CHANGELOG.md"
 
 [tool.setuptools]
-packages = ["convergence_verification_program"]
 package-dir = { "" = "src" }
 
+[tool.setuptools.dynamic]
+version = { attr = "convergence_verification_program.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["convergence_verification_program*"]
+
+[tool.setuptools.package-data]
+convergence_verification_program = ["py.typed"]
+
 [build-system]
-requires = ["setuptools>=45.0"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.pytest.ini_options]
@@ -83,7 +83,7 @@ addopts = [
     "--tb=short"
 ]
 markers = [
-    "slow: marks tests as slow (deselect with '-m \"not slow\"')"
+    "slow: takes over about 5 s; left out of the pull request fast lane"
 ]
 
 [tool.coverage.run]
@@ -103,10 +103,21 @@ exclude_lines = [
 
 [tool.black]
 line-length = 100
-target-version = ['py310', 'py311', 'py312', 'py313']
+target-version = ['py311', 'py312', 'py313']
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/__init__.py" = ["F401"]
 
 [tool.mypy]
-python_version = "3.10"
+# Typing levels: https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/typing.md
+files = ["src/convergence_verification_program"]
+python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 ignore_missing_imports = true
