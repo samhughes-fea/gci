@@ -215,3 +215,57 @@ class TestMain:
         mock_study.assert_called_once()
         mock_save.assert_called_once()
 
+
+
+class TestLoadMeshesFromCsv:
+    """Long-format CSV input (quantity, n_elements, value)."""
+
+    def test_load_and_pivot(self, tmp_path):
+        from convergence_verification_program.cli import load_meshes_from_csv
+
+        f = tmp_path / "study.csv"
+        f.write_text(
+            "# source: test\n"
+            "quantity,n_elements,value\n"
+            "a,18000,6.063\n"
+            "a,4500,5.863\n"
+            "a,8000,5.972\n"
+            "b,4500,1.0\n"
+            "b,8000,2.0\n"
+            "b,18000,3.0\n"
+        )
+        meshes = load_meshes_from_csv(f, dim=2)
+        assert [m.node_count for m in meshes] == [4500, 8000, 18000]
+        assert meshes[0].parameters == {"a": 5.863, "b": 1.0}
+        assert all(m.dim == 2 for m in meshes)
+
+    def test_missing_columns(self, tmp_path):
+        from convergence_verification_program.cli import load_meshes_from_csv
+
+        f = tmp_path / "bad.csv"
+        f.write_text("quantity,nodes,value\na,1,2\n")
+        with pytest.raises(ValueError, match="n_elements"):
+            load_meshes_from_csv(f)
+
+    def test_summary_reproduces_celik(self, tmp_path):
+        from convergence_verification_program.cli import load_meshes_from_csv
+        from convergence_verification_program import ConvergenceStudy
+        from convergence_verification_program.standards import AnalysisStandard
+        from convergence_verification_program.report import gci_summary_markdown
+
+        f = tmp_path / "celik.csv"
+        f.write_text(
+            "quantity,n_elements,value\n"
+            "reattachment,4500,5.863\n"
+            "reattachment,8000,5.972\n"
+            "reattachment,18000,6.063\n"
+        )
+        study = ConvergenceStudy(
+            load_meshes_from_csv(f, dim=2), standard=AnalysisStandard.ASME_VV20_2009
+        )
+        table = gci_summary_markdown(study.perform_analysis())
+        row = table.splitlines()[2]
+        assert "| 1.53 |" in row
+        assert "| 6.1685 |" in row
+        assert "| 2.17 % |" in row
+        assert "asymptotic" in row

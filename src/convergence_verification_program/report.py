@@ -623,3 +623,61 @@ def _markdown_to_html(md_content: str) -> str:
 </html>"""
     
     return html_doc
+
+
+def gci_summary_markdown(results: Dict) -> str:
+    """
+    One-line-per-quantity GCI summary from the finest tuple of each parameter.
+
+    Columns follow Celik et al. (2008): solutions on the fine (1), medium (2)
+    and coarse (3) meshes, refinement ratios, apparent order, extrapolated
+    value, approximate and extrapolated relative errors, the fine-mesh GCI,
+    the asymptotic-range ratio and the convergence type.
+
+    Parameters
+    ----------
+    results : Dict
+        Output of ``ConvergenceStudy.perform_analysis``.
+
+    Returns
+    -------
+    str
+        A Markdown table.
+    """
+    def num(x, fmt):
+        try:
+            x = float(x)
+        except (TypeError, ValueError):
+            return ""
+        return format(x, fmt) if x == x else ""
+
+    def pct(x):
+        s = num(x, ".2f")
+        return f"{s} %" if s else ""
+
+    head = ("| Quantity | φ1 (fine) | φ2 | φ3 (coarse) | r21 | r32 | p | φ_ext "
+            "| e_a | e_ext | GCI_fine | Asymptotic ratio | Convergence |")
+    out = [head, "|" + " --- |" * 13]
+    for name, data in results.get("parameters", {}).items():
+        tuples = [t for t in data.get("tuples", []) if "error" not in t]
+        if not tuples:
+            continue
+        t = tuples[-1]
+        phi = t["R_table"][0][-3:]
+        r = t["refinement_ratios"][-2:]
+        ratios = t.get("asymptotic_ratio_table", {}).get(1, [])
+        e_a = t["rel_eps_table"][1][-1] if t["rel_eps_table"].get(1) else None
+        row = [
+            name,
+            num(phi[2], ".6g"), num(phi[1], ".6g"), num(phi[0], ".6g"),
+            num(r[1], ".3f"), num(r[0], ".3f"),
+            num(t.get("order_finest_pair"), ".2f"),
+            num(t.get("extrapolated_value"), ".6g"),
+            pct(None if e_a is None else 100 * e_a),
+            pct(100 * t.get("extrapolated_rel_error", float("nan"))),
+            pct(t.get("gci_finest_pair")),
+            num(ratios[-1], ".3f") if ratios else "",
+            str(t.get("convergence_type", "")),
+        ]
+        out.append("| " + " | ".join(row) + " |")
+    return "\n".join(out)

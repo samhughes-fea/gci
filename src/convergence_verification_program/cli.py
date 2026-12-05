@@ -6,7 +6,9 @@ and generating reports in various formats.
 """
 
 import argparse
+import csv
 import json
+import math
 import sys
 from pathlib import Path
 from typing import List
@@ -14,7 +16,7 @@ from typing import List
 from .mesh import MeshData
 from .study import ConvergenceStudy
 from .standards import AnalysisStandard
-from .report import save_report, save_report_pdf
+from .report import save_report, save_report_pdf, gci_summary_markdown
 from .config import configure_logging, set_strict_mode
 
 # Security limits
@@ -180,6 +182,71 @@ def load_meshes_from_json(json_path: Path) -> List[MeshData]:
         )
 
 
+def load_meshes_from_csv(csv_path: Path, dim: int = 2) -> List[MeshData]:
+    """
+    Load mesh data from a long-format CSV file.
+
+    The file has one row per mesh and per quantity, with columns
+    ``quantity``, ``n_elements`` and ``value``. Lines starting with ``#`` are
+    comments (source and units). Every quantity should be reported on the same
+    meshes; the meshes are ordered by element count, coarse to fine::
+
+        # source: blade model v3, linear static
+        quantity,n_elements,value
+        tip_deflection_m,12400,4.512
+        tip_deflection_m,25100,4.548
+        tip_deflection_m,50300,4.566
+
+    Parameters
+    ----------
+    csv_path : Path
+        Path to the CSV file.
+    dim : int, optional
+        Spatial dimension used for the refinement ratio (N_fine/N_coarse)^(1/dim).
+        Use 2 for shell or plane meshes (default) and 3 for solid meshes.
+
+    Returns
+    -------
+    List[MeshData]
+        One MeshData per element count, sorted coarse to fine.
+    """
+    abs_path = _validate_file_path(csv_path)
+    if not abs_path.exists():
+        raise FileNotFoundError(
+            f"CSV file not found: {csv_path}. "
+            "Please check that the file exists and the path is correct."
+        )
+    _check_file_size(abs_path)
+
+    with open(abs_path, newline="", encoding="utf-8-sig") as f:
+        lines = [line for line in f if line.strip() and not line.lstrip().startswith("#")]
+    reader = csv.DictReader(lines)
+    required = {"quantity", "n_elements", "value"}
+    if not reader.fieldnames or not required.issubset(reader.fieldnames):
+        raise ValueError(
+            f"CSV file {csv_path} needs the columns quantity, n_elements and value; "
+            f"found {reader.fieldnames}."
+        )
+
+    by_mesh: dict = {}
+    for line_no, row in enumerate(reader, start=2):
+        try:
+            n = int(float(row["n_elements"]))
+            value = float(row["value"])
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"Row {line_no} of {csv_path}: {e}") from e
+        if not math.isfinite(value):
+            raise ValueError(f"Row {line_no} of {csv_path}: value is not finite")
+        by_mesh.setdefault(n, {})[row["quantity"].strip()] = value
+
+    if len(by_mesh) > MAX_MESH_COUNT:
+        raise ValueError(f"Too many meshes in file ({len(by_mesh)}).")
+    return [
+        MeshData(identifier=str(n), node_count=n, parameters=params, dim=dim)
+        for n, params in sorted(by_mesh.items())
+    ]
+
+
 def get_standard_from_name(standard_name: str) -> AnalysisStandard:
     """
     Convert a standard name string to AnalysisStandard enum.
@@ -260,13 +327,20 @@ def main() -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     
-    parser.add_argument('--input', '-i', type=str, required=True, help='Path to JSON file containing mesh data')
+    parser.add_argument('--input', '-i', type=str, required=True, help='Path to a JSON file of mesh data, or a CSV file with '
+                        'columns quantity, n_elements, value')
     parser.add_argument('--standard', '-s', type=str, default='ASME', help='Convergence standard (ASME, NASA, CUSTOM)')
     parser.add_argument('--output', '-o', type=str, default=None, help='Output file path')
     parser.add_argument('--format', '-f', type=str, choices=['txt', 'md', 'pdf', 'latex'], default='md', help='Output format')
     parser.add_argument('--tuple-size', '-t', type=int, default=3, help='Number of meshes per tuple')
     parser.add_argument('--plots', '-p', action='store_true', help='Generate plot files')
     parser.add_argument('--plot-dir', type=str, default='plots', help='Directory for plot output')
+    parser.add_argument('--dim', type=int, choices=(1, 2, 3), default=2,
+                        help='Mesh dimension for CSV input: 2 for shell or plane '
+                        'meshes (default), 3 for solid meshes')
+    parser.add_argument('--summary', action='store_true',
+                        help='Print a GCI summary table (finest three meshes per '
+                        'quantity) as Markdown')
     parser.add_argument('--verbose', '-v', action='store_true', help='Enable verbose output')
     parser.add_argument('--enable-logging', action='store_true', help='Enable detailed log file output')
     parser.add_argument('--log-file', type=str, default='convergence_analysis.log', help='Path to log file')
@@ -285,7 +359,10 @@ def main() -> None:
             print(f"Loading meshes from: {json_path}")
         
         try:
-            meshes = load_meshes_from_json(json_path)
+            if json_path.suffix.lower() == '.csv':
+                meshes = load_meshes_from_csv(json_path, dim=args.dim)
+            else:
+                meshes = load_meshes_from_json(json_path)
         except (FileNotFoundError, ValueError) as e:
             print(f"Error loading mesh data: {e}", file=sys.stderr)
             print("\nTroubleshooting tips:", file=sys.stderr)
@@ -334,6 +411,9 @@ def main() -> None:
                 traceback.print_exc()
             sys.exit(1)
         
+        if args.summary:
+            print(gci_summary_markdown(results))
+
         if args.output:
             output_path = _validate_file_path(Path(args.output))
         else:

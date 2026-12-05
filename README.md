@@ -65,7 +65,18 @@ converge-checker --input meshes.json --standard ASME --output report.md
 
 # Generate plots and PDF report
 converge-checker --input meshes.json --standard ASME --format pdf --plots
+
+# Long-format CSV (quantity, n_elements, value), shell mesh, summary table
+converge-checker --input examples/data/blade-mesh-study.csv --dim 2 --summary
 ```
+
+A CSV input has one row per mesh and per quantity; lines starting with `#`
+hold the source and units. `--dim` turns element counts into refinement
+ratios, r = (N_fine / N_coarse)^(1/dim): use 2 for shell or plane meshes and 3
+for solid meshes. `--summary` prints, for each quantity, the finest three
+meshes as a Markdown table (φ1–φ3, r21, r32, p, φ_ext, e_a, e_ext, GCI_fine,
+asymptotic ratio, convergence type), ready for a paper's mesh-convergence
+table. Aim for a refinement ratio above 1.3.
 
 ## Method
 

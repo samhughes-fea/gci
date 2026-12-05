@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `extrapolated_value`, `extrapolated_rel_error` and `asymptotic_ratio_table`
   in each tuple result.
 - Tests against the Celik et al. Table 1 worked examples.
+- CLI reads long-format CSV (`quantity,n_elements,value`, `#` comment lines)
+  with `--dim`, and `--summary` prints a Markdown GCI table per quantity
+  (`report.gci_summary_markdown`).
 
 ## [0.1.0] - 2024-11-17
 
