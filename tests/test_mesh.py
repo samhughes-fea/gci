@@ -5,7 +5,7 @@ Tests for mesh.py module.
 import pytest
 from pydantic import ValidationError
 
-from convergence_verification_program.mesh import MeshData
+from gci.mesh import MeshData
 
 
 class TestMeshData:

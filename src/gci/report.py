@@ -1,4 +1,4 @@
-# src\convergence_verification_program\report.py
+# src\gci\report.py
 
 from typing import Any, Dict, Union, Optional
 import math

@@ -1,9 +1,9 @@
-# src\convergence_verification_program\mesh.py
+# src\gci\mesh.py
 
 from typing import Dict, Any, List, Optional, Sequence
 from pydantic import BaseModel, field_validator, model_validator, Field
 
-from .gci import size_from_count
+from .three_mesh import size_from_count
 from json import dumps
 
 

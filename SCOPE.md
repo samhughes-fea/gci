@@ -3,7 +3,7 @@
 **Type: tool** ([repository types](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/repo-types.md)),
 layer 1 of the suite: it imports no other tool.
 
-`convergence_verification_program` estimates discretisation error from a sequence
+`gci` estimates discretisation error from a sequence
 of refined meshes: results on three or more meshes in, the observed order of
 convergence, the Richardson-extrapolated value and the grid convergence index
 (GCI) out.
@@ -18,7 +18,7 @@ convergence, the Richardson-extrapolated value and the grid convergence index
 - Mesh sizes from a representative element size or from node counts, and checks
   on the refinement ratios.
 - Analysis standards (ASME V&V 20, NASA CFD Vision 2030, custom ones).
-- Reports (text, Markdown, LaTeX, PDF), plots and the `converge-checker` command.
+- Reports (text, Markdown, LaTeX, PDF), plots and the `gci` command.
 
 ## Out of scope
 

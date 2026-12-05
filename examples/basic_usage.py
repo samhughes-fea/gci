@@ -1,12 +1,12 @@
 """
-Basic usage example for convergence verification program.
+Basic usage example for gci.
 
 This example demonstrates the simplest workflow for running a convergence analysis.
 """
 
-from convergence_verification_program import MeshData, ConvergenceStudy
-from convergence_verification_program.standards import AnalysisStandard
-from convergence_verification_program.report import save_report
+from gci import MeshData, ConvergenceStudy
+from gci.standards import AnalysisStandard
+from gci.report import save_report
 
 # Create mesh data for a simple convergence study
 # Typically, you would load this from a simulation output file

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The repository is now `samhughes-fea/gci`, and the package, import name and
+  command line follow it: `pip install "gci @ git+https://github.com/samhughes-fea/gci@vX.Y.Z"`,
+  `import gci` and `gci --input ...` (they were `convergence_verification_program` and
+  `converge-checker`). The three-mesh module is `gci.three_mesh`; its names are
+  also exported from `gci` itself. No release used the old names, so there is no alias.
+
 ### Fixed
 
 - `__email__` names the maintainer's current address, and the docs site and
@@ -37,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `grid_convergence_index(h, values)` and `GCIResult` (`convergence_verification_program.gci`):
+- `grid_convergence_index(h, values)` and `GCIResult` (`gci.three_mesh`):
   the three-mesh GCI with extrapolated value, oscillation and converged-result handling,
   the asymptotic-range check and a fixed-order option. Tested against Celik et al. (2008) Table 1.
 - `observed_order` and `size_from_count` helpers.
@@ -188,4 +196,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[0.2.0]: https://github.com/samhughes-fea/convergence_verification_program/releases/tag/v0.2.0
+[0.2.0]: https://github.com/samhughes-fea/gci/releases/tag/v0.2.0

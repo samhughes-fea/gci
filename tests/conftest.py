@@ -6,14 +6,14 @@ import pytest
 from pathlib import Path
 from typing import List
 
-from convergence_verification_program.mesh import MeshData
-from convergence_verification_program.standards import (
+from gci.mesh import MeshData
+from gci.standards import (
     AnalysisStandard,
     StandardParameters,
     StandardRegistry,
     StandardValidator,
 )
-from convergence_verification_program.config import (
+from gci.config import (
     STRICT_MODE,
     ENABLE_LOGGING,
     LOG_FILE,

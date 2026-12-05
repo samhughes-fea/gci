@@ -46,10 +46,10 @@ These are this repository's own rules, numbered on from the shared ones above.
 14. **One GCI for the suite.** Every tool and orchestrator computes its observed
     order, extrapolated value and GCI here
     ([G-0025](https://github.com/samhughes-fea/repository-guidelines/blob/main/decisions/G-0025-one-gci-implementation.md)).
-    A change to `gci.py` changes their numbers: say so in the changelog.
+    A change to `three_mesh.py` changes their numbers: say so in the changelog.
 15. **Published values only.** The method is Celik et al. (2008); tests that
     check it quote the paper's table and its numbers, never a value worked out
     here.
 16. **No sibling imports.** `src/` imports NumPy, SciPy, pydantic, matplotlib and
-    the standard library; it sits in layer 1 of the suite. `gci.py` imports
+    the standard library; it sits in layer 1 of the suite. `three_mesh.py` imports
     NumPy alone, so a tool can use it without the reporting stack.

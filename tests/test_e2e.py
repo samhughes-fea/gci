@@ -1,11 +1,11 @@
 """
-End-to-end tests for the convergence verification program.
+End-to-end tests for gci.
 """
 
 import json
 
-from convergence_verification_program import ConvergenceStudy, MeshData, AnalysisStandard
-from convergence_verification_program.report import save_report, export_report
+from gci import ConvergenceStudy, MeshData, AnalysisStandard
+from gci.report import save_report, export_report
 
 
 class TestEndToEnd:
@@ -70,7 +70,7 @@ class TestEndToEnd:
             json.dump(json_data, f)
 
         # Load meshes
-        from convergence_verification_program.cli import load_meshes_from_json
+        from gci.cli import load_meshes_from_json
 
         meshes = load_meshes_from_json(json_file)
         assert len(meshes) == 3
@@ -93,8 +93,8 @@ class TestEndToEnd:
 
     def test_workflow_multiple_parameters(self):
         """Test workflow with multiple parameters."""
-        from convergence_verification_program.config import set_strict_mode
-        from convergence_verification_program import config
+        from gci.config import set_strict_mode
+        from gci import config
 
         original_strict = config.STRICT_MODE
 

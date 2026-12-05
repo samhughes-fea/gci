@@ -4,14 +4,14 @@ import math
 
 import pytest
 
-from convergence_verification_program import (
+from gci import (
     AnalysisStandard,
     ConvergenceStudy,
     MeshData,
     grid_convergence_index,
     observed_order,
 )
-from convergence_verification_program.gci import size_from_count
+from gci.three_mesh import size_from_count
 
 
 @pytest.mark.parametrize(

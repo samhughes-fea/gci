@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
-from convergence_verification_program.cli import (
+from gci.cli import (
     load_meshes_from_json,
     get_standard_from_name,
     generate_plots,
@@ -74,14 +74,14 @@ class TestGetStandardFromName:
     def test_get_asme_standard(self):
         """Test getting ASME standard."""
         standard = get_standard_from_name("ASME")
-        from convergence_verification_program.standards import AnalysisStandard
+        from gci.standards import AnalysisStandard
 
         assert standard == AnalysisStandard.ASME_VV20_2009
 
     def test_get_nasa_standard(self):
         """Test getting NASA standard."""
         standard = get_standard_from_name("NASA")
-        from convergence_verification_program.standards import AnalysisStandard
+        from gci.standards import AnalysisStandard
 
         assert standard == AnalysisStandard.NASA_CFD2030
 
@@ -119,9 +119,9 @@ class TestGeneratePlots:
 
         # Mock plotting functions to avoid matplotlib issues
         with (
-            patch("convergence_verification_program.plotting.plot_gci_evolution") as mock_gci,
-            patch("convergence_verification_program.plotting.plot_order_evolution") as mock_order,
-            patch("convergence_verification_program.plotting.plot_error_evolution") as mock_error,
+            patch("gci.plotting.plot_gci_evolution") as mock_gci,
+            patch("gci.plotting.plot_order_evolution") as mock_order,
+            patch("gci.plotting.plot_error_evolution") as mock_error,
         ):
 
             mock_fig = MagicMock()
@@ -154,14 +154,14 @@ class TestGeneratePlots:
 class TestMain:
     """Test cases for main CLI function."""
 
-    @patch("convergence_verification_program.cli.load_meshes_from_json")
-    @patch("convergence_verification_program.cli.ConvergenceStudy")
-    @patch("convergence_verification_program.cli.save_report")
+    @patch("gci.cli.load_meshes_from_json")
+    @patch("gci.cli.ConvergenceStudy")
+    @patch("gci.cli.save_report")
     @patch("sys.exit")
     def test_main_basic(self, mock_exit, mock_save, mock_study, mock_load, tmp_path):
         """Test basic CLI execution."""
         # Setup mocks
-        from convergence_verification_program.mesh import MeshData
+        from gci.mesh import MeshData
 
         mock_meshes = [
             MeshData(identifier="m1", node_count=1000, parameters={"p": 1.0}),
@@ -180,7 +180,7 @@ class TestMain:
 
         # Test with sys.argv mock
         test_args = [
-            "converge-checker",
+            "gci",
             "--input",
             str(json_file),
             "--standard",

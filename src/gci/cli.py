@@ -1,5 +1,5 @@
 ﻿"""
-Command-line interface for convergence verification program.
+Command-line interface for gci.
 
 Provides a CLI for running convergence analysis on mesh data from JSON files
 and generating reports in various formats.
@@ -259,7 +259,7 @@ def generate_plots(results: dict, output_dir: Path, verbose: bool = False) -> No
 def main() -> None:
     """Main entry point for the CLI."""
     parser = argparse.ArgumentParser(
-        description="Convergence Verification Program - Command Line Interface",
+        description="gci: grid convergence index from a mesh study",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
 
