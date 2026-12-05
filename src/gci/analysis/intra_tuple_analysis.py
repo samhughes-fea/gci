@@ -1,4 +1,4 @@
-# src\convergence_verification_program\study\intra_tuple_analysis.py
+# src\gci\study\intra_tuple_analysis.py
 
 from typing import List, Dict, Optional
 import numpy as np

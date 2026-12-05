@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "convergence_verification_program: grid convergence index and observed order"
+title: "gci: grid convergence index and observed order"
 type: software
 authors:
   - family-names: Hughes
@@ -8,7 +8,7 @@ authors:
 version: 0.2.0
 date-released: 2026-12-05
 license: MIT
-repository-code: "https://github.com/samhughes-fea/convergence_verification_program"
+repository-code: "https://github.com/samhughes-fea/gci"
 abstract: >-
   Discretisation error from a sequence of refined meshes: the observed order of
   convergence, the Richardson-extrapolated value and the grid convergence index

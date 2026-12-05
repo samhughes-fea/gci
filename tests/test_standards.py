@@ -5,7 +5,7 @@ Tests for standards.py module.
 import pytest
 import json
 
-from convergence_verification_program.standards import (
+from gci.standards import (
     AnalysisStandard,
     StandardParameters,
     StandardRegistry,

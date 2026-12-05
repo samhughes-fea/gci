@@ -1,4 +1,4 @@
-# src\convergence_verification_program\numerics.py
+# src\gci\numerics.py
 
 import numpy as np
 import warnings

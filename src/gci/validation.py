@@ -1,4 +1,4 @@
-# src\convergence_verification_program\validation.py
+# src\gci\validation.py
 
 from typing import List, Dict, Set
 import logging

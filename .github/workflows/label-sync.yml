@@ -24,11 +24,11 @@ jobs:
       guidelines-ref: "809ca912d59967ab6ef11f82e9ccacf09399b668"
       areas: |
         {
-          "gci": "Three-mesh grid convergence index and observed order (gci.py, numerics.py)",
+          "gci": "Three-mesh grid convergence index and observed order (three_mesh.py, numerics.py)",
           "study": "Sliding-window convergence study over a mesh sequence (study.py, analysis/)",
           "mesh": "Mesh data, sizes and refinement checks (mesh.py, validation.py)",
           "standards": "ASME, NASA and custom analysis standards (standards.py)",
           "report": "Text, Markdown, LaTeX and PDF reports and plots (report.py, plotting.py)",
-          "cli": "The converge-checker command line (cli.py)"
+          "cli": "The gci command line (cli.py)"
         }
       labels: "[]"

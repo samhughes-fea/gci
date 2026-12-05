@@ -1,5 +1,5 @@
 """
-Advanced usage example for convergence verification program.
+Advanced usage example for gci.
 
 This example demonstrates:
 - Custom tuple sizes
@@ -8,10 +8,10 @@ This example demonstrates:
 - Plot generation
 """
 
-from convergence_verification_program import MeshData, ConvergenceStudy
-from convergence_verification_program.standards import AnalysisStandard
-from convergence_verification_program.report import save_report, save_report_pdf
-from convergence_verification_program.plotting import (
+from gci import MeshData, ConvergenceStudy
+from gci.standards import AnalysisStandard
+from gci.report import save_report, save_report_pdf
+from gci.plotting import (
     plot_gci_evolution,
     plot_order_evolution,
     plot_error_evolution

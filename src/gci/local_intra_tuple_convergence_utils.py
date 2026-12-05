@@ -1,4 +1,4 @@
-# src\convergence_verification_program\local_intra_tuple_convergence_utils.py
+# src\gci\local_intra_tuple_convergence_utils.py
 
 import numpy as np
 from typing import Union, Tuple
@@ -9,7 +9,7 @@ from .numerics import (
     compute_absolute_difference,
     compute_gci,
 )
-from .gci import observed_order
+from .three_mesh import observed_order
 
 
 def pair_orders(row: np.ndarray, ratios: np.ndarray) -> np.ndarray:

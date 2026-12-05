@@ -6,7 +6,7 @@ import pytest
 import numpy as np
 import warnings
 
-from convergence_verification_program.numerics import (
+from gci.numerics import (
     safe_division,
     safe_log,
     calculate_refinement_ratio,
@@ -14,7 +14,7 @@ from convergence_verification_program.numerics import (
     compute_absolute_difference,
     compute_gci,
 )
-from convergence_verification_program.config import set_strict_mode, STRICT_MODE
+from gci.config import set_strict_mode, STRICT_MODE
 
 
 class TestSafeDivision:

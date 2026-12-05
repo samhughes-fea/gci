@@ -25,7 +25,7 @@ jobs:
       id-token: write
       attestations: write
     with:
-      package: "convergence_verification_program"
+      package: "gci"
       version-line: ""
       version-file: ""
       stable: false

@@ -4,9 +4,9 @@ Standards comparison example.
 This example demonstrates how to compare results using different convergence standards.
 """
 
-from convergence_verification_program import MeshData, ConvergenceStudy
-from convergence_verification_program.standards import AnalysisStandard
-from convergence_verification_program.report import save_report
+from gci import MeshData, ConvergenceStudy
+from gci.standards import AnalysisStandard
+from gci.report import save_report
 
 # Create sample mesh data
 meshes = [

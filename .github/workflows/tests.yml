@@ -29,7 +29,7 @@ jobs:
     if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-tests.yml@809ca912d59967ab6ef11f82e9ccacf09399b668 # pinned by the sync
     with:
-      package: "convergence_verification_program"
+      package: "gci"
       python: '["3.11", "3.12", "3.13"]'
       system-packages: ""
       setup: ""
