@@ -9,7 +9,7 @@ and standards-compliant reporting.
 __version__ = "0.2.0"
 
 __author__ = "Sam Hughes"
-__email__ = "s1834431@ed.ac.uk"
+__email__ = "s.hughes@ed.ac.uk"
 
 # Import key classes and functions for top-level access
 from .study import ConvergenceStudy  # This imports from study.py, not study/ directory
