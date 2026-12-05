@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `__email__` names the maintainer's current address, and the docs site and
+  changelog links point at this repository's owner (`samhughes-fea`).
+
 ## [0.2.0] - 2026-12-05
 
 ### Changed
@@ -183,4 +188,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[0.1.0]: https://github.com/samhughes/convergence_verification_program/releases/tag/v0.1.0
+[0.2.0]: https://github.com/samhughes-fea/convergence_verification_program/releases/tag/v0.2.0
