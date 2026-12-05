@@ -45,7 +45,7 @@ These are this repository's own rules, numbered on from the shared ones above.
 
 14. **One GCI for the suite.** Every tool and orchestrator computes its observed
     order, extrapolated value and GCI here
-    ([G-0025](https://github.com/samhughes-fea/repository-guidelines/blob/main/decisions/G-0025-one-gci-implementation.md)).
+    ([G-0028](https://github.com/samhughes-fea/repository-guidelines/blob/main/decisions/G-0028-one-gci-implementation.md)).
     A change to `three_mesh.py` changes their numbers: say so in the changelog.
 15. **Published values only.** The method is Celik et al. (2008); tests that
     check it quote the paper's table and its numbers, never a value worked out
