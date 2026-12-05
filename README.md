@@ -80,4 +80,4 @@ converge-checker --input meshes.json --standard ASME --format pdf --plots
 
 ## License
 
-MIT License - see LICENSE.txt for details.
+MIT License - see [LICENSE](LICENSE).

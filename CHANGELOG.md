@@ -5,7 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] - 2026-12-05
+## [Unreleased]
+
+### Changed
+
+- The repository follows the suite's development standard: the shared `tests.yml`
+  (ruff, mypy, the suite on Python 3.11 to 3.13, the wheel alone and the examples),
+  `release.yml`, CodeQL, labels, issue and pull request templates, `AGENTS.md`,
+  `SCOPE.md`, `CONTRIBUTING.md`, `RELEASING.md` and `CITATION.cff`. The old
+  `ci.yml`, its PyPI upload and the hand-run check scripts are gone (#6).
+- `LICENSE` holds the MIT licence (the old `LICENSE.txt` was empty); the package
+  metadata names it, the author email and project URLs are corrected, the version
+  is read from `__version__`, and Python 3.11 is the minimum (#6).
 
 ### Fixed
 
