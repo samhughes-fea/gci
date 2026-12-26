@@ -14,20 +14,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `import gci` and `gci --input ...` (they were `convergence_verification_program` and
   `converge-checker`). The three-mesh module is `gci.three_mesh`; its names are
   also exported from `gci` itself. No release used the old names, so there is no alias.
+- **A deliberate departure from Celik et al. (2008)**: when no positive order fits the three
+  values, `GCIResult.diverging` is true and the order, extrapolated value and GCI are nan.
+  Celik's absolute value gives such a sequence a positive order and a GCI, and this package
+  used to report them. Stern et al. (2006) and Eca and Hoekstra (2006) hold that Richardson
+  extrapolation gives no error estimate there (#12).
 
 ### Fixed
 
 - `__email__` names the maintainer's current address, and the docs site and
   changelog links point at this repository's owner (`samhughes-fea`).
 - **Observed order with uneven refinement ratios**: the fixed-point iteration in
-  `three_mesh.py` could settle on a wrong order, or raise, when the coarse ratio r32 is
-  larger than r21 (exact second-order data with ratios 1.3 and 2 gave p = 3.71 and a GCI of
+  `three_mesh.py` need not converge when r32 is above r21^2, and then returned its last
+  iterate or raised (exact second-order data with ratios 1.3 and 2 gave p = 3.71 and a GCI of
   0.52 % instead of 1.24 %). The order is now found by bisection. Tools that take their GCI
   from here get different numbers for such meshes; orders that were right stay the same to
   the solver tolerance (#12).
-- A result whose changes do not shrink under refinement has no order: `GCIResult.diverging`
-  is true and the order, extrapolated value and GCI are nan. It used to get a positive
-  order and a GCI (#12).
 - `ConvergenceStudy` no longer raises on a constant result, a fine-mesh value of zero or
   values near 1e-12 and below, and a study in strict mode no longer turns the caller's own
   `RuntimeWarning`s into errors (#12).

@@ -52,7 +52,10 @@ def classify_convergence_type(
     Returns
     -------
     str
-        One of 'asymptotic', 'oscillatory', or 'uncertain'.
+        One of 'asymptotic', 'oscillatory', or 'uncertain'. 'asymptotic' means that the
+        observed order agrees with the expected one, which Celik et al. (2008) call a good
+        indication of the asymptotic range; it is not a proof. Comparing with a whole order,
+        when no expected order is given, is a rule of thumb of this package.
     """
     if asymptotic and not sign_flip and _matches_order(order, order_tol, expected_order):
         return "asymptotic"
@@ -117,7 +120,8 @@ def analyze_parameter(
         - order_finest_pair: Observed order from finest mesh pair
         - gci_finest_pair: GCI from finest mesh pair
         - convergence_type: Classification (asymptotic, oscillatory, uncertain,
-          converged when the result does not change, diverging when no positive order fits)
+          converged when the finest three results agree to round-off, diverging when no
+          positive order fits them)
         - And other convergence metrics
     """
     n = tuple_size
