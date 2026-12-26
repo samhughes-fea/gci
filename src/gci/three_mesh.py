@@ -29,30 +29,32 @@ from 0 when s < 0. So it has one positive root when |e32 / e21| is above ln r32 
 suggest fixed-point iteration, which has the same root but need not reach it: for s > 0 the
 root repels the iteration when r32 is far enough above r21^2.
 
-Departure from Celik et al. (2008), recorded in docs/decisions/0001. When there is no positive root, their outer bars, which
-they call "necessary to ensure extrapolation towards h = 0", still give a positive p. Here the
-result is marked ``diverging`` and its order, extrapolated value and GCI are nan. For equal
-ratios this is |e21 / e32| >= 1; Stern et al. (2006, eq. 19) call a ratio above 1 divergence
-and state that errors and uncertainties cannot be estimated; Eca and Hoekstra (2006)
-likewise do not use Richardson extrapolation there. It classifies these three values only: a
-sequence outside its asymptotic range can look divergent and still converge on finer meshes.
+Departure from Celik et al. (2008), recorded in docs/decisions/0001. When there is no positive
+root, their outer bars, which they call "necessary to ensure extrapolation towards h = 0", still
+give a positive p. Here the result is marked ``diverging`` and its order, extrapolated value and
+GCI are nan. For equal ratios this is |e21 / e32| >= 1; Stern et al. (2006, eq. 19) call a ratio
+above 1 divergence and state that errors and uncertainties cannot be estimated; Eca and Hoekstra
+(2006) likewise do not use Richardson extrapolation there. It classifies these three values
+only: a sequence outside its asymptotic range can look divergent and still converge on finer
+meshes.
 
-s < 0 means the result oscillates between meshes. The equation for p then follows from an
-error (-1)^k C h_k^p, but phi_ext keeps the monotone formula, which does not return phi_0 for
-such an error. Celik et al. still apply the formulas, and so does this module; Stern et al. and Eca and Hoekstra use a bound from the range of the
-results instead. The estimate is less reliable and ``oscillatory`` says so.
+s < 0 means the result oscillates between meshes. The equation for p then follows from an error
+(-1)^k C h_k^p, but phi_ext keeps the monotone formula, which does not return phi_0 for such an
+error. Celik et al. still apply the formulas, and so does this module; Stern et al. and Eca and
+Hoekstra use a bound from the range of the results instead. The estimate is less reliable and
+``oscillatory`` says so.
 
 When e21 and e32 are both within ``max(atol, rtol |phi|)`` the result does not change over the
 three meshes: it is reported as ``converged`` with a zero GCI (a quantity fixed by equilibrium,
 or zero by symmetry). Celik et al. warn that differences very close to zero can also be a sign
 of oscillation. When only one of the two is, the order is undefined and the result holds nan.
 
-``asymptotic_ratio`` is GCI32 / (r21^p GCI21) on absolute differences. It is exactly 1 when
-the three values follow phi_0 + C h^p, so with an observed order it is 1 for every monotone
-result that has one: ``in_asymptotic_range`` is then a check that an order was found, not evidence that the
-meshes are in the asymptotic range. For that, compare ``order`` with the formal order of the
-scheme: Celik et al. call agreement "a good indication", and disagreement not necessarily a
-sign of an unsatisfactory calculation.
+``asymptotic_ratio`` is GCI32 / (r21^p GCI21) on absolute differences. It is exactly 1 when the
+three values follow phi_0 + C h^p, so with an observed order it is 1 for every monotone result
+that has one: ``in_asymptotic_range`` is then a check that an order was found, not evidence that
+the meshes are in the asymptotic range. For that, compare ``order`` with the formal order of the
+scheme: Celik et al. call agreement "a good indication", and disagreement not necessarily a sign
+of an unsatisfactory calculation.
 
 The meshes should refine systematically (the same topology, every size scaled), with r
 above about 1.3. For N elements or nodes filling a fixed domain of dimension d, the
