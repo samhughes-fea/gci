@@ -76,5 +76,6 @@ nav:
     - Basic Usage: examples/basic.md
     - Advanced Usage: examples/advanced.md
     - Standards Comparison: examples/standards.md
+  - Bug Log: bug_log.md
   - Contributing: contributing.md
 
