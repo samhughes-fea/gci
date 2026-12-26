@@ -4,7 +4,7 @@ from typing import List, Dict, Optional
 import numpy as np
 
 from ..mesh import MeshData, refinement_ratios
-from ..numerics import safe_division
+from ..three_mesh import grid_convergence_index
 from ..local_intra_tuple_convergence_utils import (
     build_romberg_table,
     build_order_table,
@@ -14,9 +14,24 @@ from ..local_intra_tuple_convergence_utils import (
     build_gci_confidence_bounds,
 )
 
+ROUND_OFF = 1e-8
+"""Changes below this fraction of a window's largest result are round-off."""
+
+
+def _matches_order(order: float, tol: float, expected: Optional[float] = None) -> bool:
+    """True when ``order`` is within ``tol`` of ``expected``, or of a whole order of 1 or more."""
+    if not np.isfinite(order):
+        return False
+    target = float(expected) if expected is not None else max(1.0, float(round(order)))
+    return bool(abs(order - target) <= tol)
+
 
 def classify_convergence_type(
-    asymptotic: bool, sign_flip: bool, order: float, order_tol: float
+    asymptotic: bool,
+    sign_flip: bool,
+    order: float,
+    order_tol: float,
+    expected_order: Optional[float] = None,
 ) -> str:
     """
     Classify convergence based on asymptotic trend, oscillation, and order agreement.
@@ -24,20 +39,22 @@ def classify_convergence_type(
     Parameters
     ----------
     asymptotic : bool
-        True if GCI ratio indicates asymptotic convergence.
+        True if every observed order of the window matches the expected order.
     sign_flip : bool
         True if sign change observed between solution differences.
     order : float
         Observed convergence order.
     order_tol : float
-        Tolerance for deviation from nearest integer order.
+        Tolerance for deviation from the expected order.
+    expected_order : float, optional
+        Order the scheme should show. Without it, the nearest whole order of 1 or more.
 
     Returns
     -------
     str
         One of 'asymptotic', 'oscillatory', or 'uncertain'.
     """
-    if asymptotic and not sign_flip and abs(order - round(order)) < order_tol:
+    if asymptotic and not sign_flip and _matches_order(order, order_tol, expected_order):
         return "asymptotic"
     if sign_flip:
         return "oscillatory"
@@ -81,12 +98,14 @@ def analyze_parameter(
     safety_factor : float
         Safety factor used in GCI estimation (e.g., 1.25 for ASME V&V20-2009).
     asymptotic_ratio : float
-        Ratio threshold used to detect asymptotic convergence (e.g., 0.3 for ASME).
+        Kept for existing callers; it no longer affects the result. A fixed limit on how far
+        the GCI must fall rejects clean data whose r^-p is above it (first order at r = 2).
     order_tolerance : float, optional
-        Tolerance for deviation from nearest integer order (default: 0.1).
+        Tolerance for deviation from the expected order (default: 0.1).
     expected_order : float, optional
         Expected order of convergence (e.g., 2.0 for second-order scheme).
-        If provided, validates observed order against expected.
+        If provided, validates observed order against expected; otherwise the nearest
+        whole order of 1 or more is expected.
 
     Returns
     -------
@@ -97,7 +116,8 @@ def analyze_parameter(
         - refinement_ratios: Refinement ratios between consecutive meshes
         - order_finest_pair: Observed order from finest mesh pair
         - gci_finest_pair: GCI from finest mesh pair
-        - convergence_type: Classification (asymptotic, oscillatory, uncertain)
+        - convergence_type: Classification (asymptotic, oscillatory, uncertain,
+          converged when the result does not change, diverging when no positive order fits)
         - And other convergence metrics
     """
     n = tuple_size
@@ -133,46 +153,60 @@ def analyze_parameter(
             continue
 
         r = np.asarray(refinement_ratios(subset), dtype=float)
-        R = build_romberg_table(vals, r)
-        p = build_order_table(R, r)
-        GCI, rel_eps = build_gci_and_rel_eps(R, r, safety_factor)
+        atol = ROUND_OFF * float(np.abs(vals).max())
+        R = build_romberg_table(vals, r, atol)
+        p = build_order_table(R, r, atol)
+        GCI, rel_eps = build_gci_and_rel_eps(R, r, safety_factor, atol)
         abs_err, rel_err = build_extrapolation_bounds(R)
         gci_lower, gci_upper = build_gci_confidence_bounds(R, GCI)
 
         monotonic_flags, signflip_flags, asymp_flags = {}, {}, {}
-        overall_asymptotic = False
-        overall_signflip = False
         for lvl in range(1, n):
             diffs = R[lvl - 1, : n - lvl] - R[lvl - 1, 1 : n - lvl + 1]
             gci_vals = GCI[lvl, : n - lvl]
-            mono, sf, asym = build_level_flags(diffs, gci_vals, asymptotic_ratio)
+            mono, sf, _ = build_level_flags(diffs, gci_vals, asymptotic_ratio, atol)
+            # Only the first level shows the scheme's own order; later ones show what is left.
+            level_order = expected_order if lvl == 1 else None
+            asym = not sf and all(
+                np.isinf(q) or _matches_order(q, order_tolerance, level_order)
+                for q in p[lvl, : n - lvl]
+            )
             monotonic_flags[lvl] = mono
             signflip_flags[lvl] = sf
             asymp_flags[lvl] = asym
-            # Aggregate flags for overall classification
-            if asym:
-                overall_asymptotic = True
-            if sf:
-                overall_signflip = True
 
         lvl = 1
         order_fp = p[lvl, n - lvl - 1]
-        order_avg = float(np.nanmean(p[lvl, : n - lvl]))
+        finite_orders = p[lvl, : n - lvl][np.isfinite(p[lvl, : n - lvl])]
+        order_avg = float(finite_orders.mean()) if finite_orders.size else float(order_fp)
         gci_fp = GCI[lvl, n - lvl - 1]
         gci_start = GCI[lvl, 0]
         global_gci = (
-            float(safe_division(gci_fp, gci_start))
+            float(gci_fp / gci_start)
             if gci_start and np.isfinite(gci_start) and np.isfinite(gci_fp)
             else None
         )
 
         # Classify convergence type
-        convergence_type = classify_convergence_type(
-            asymptotic=overall_asymptotic,
-            sign_flip=overall_signflip,
-            order=order_fp if np.isfinite(order_fp) else 0.0,
-            order_tol=order_tolerance,
+        finest = (
+            grid_convergence_index(
+                [m.size for m in subset[-3:]], vals[-3:].tolist(), safety_factor, atol=atol
+            )
+            if n >= 3
+            else None
         )
+        if finest is not None and finest.converged:
+            convergence_type = "converged"
+        elif finest is not None and finest.diverging:
+            convergence_type = "diverging"
+        else:
+            convergence_type = classify_convergence_type(
+                asymptotic=asymp_flags[1],
+                sign_flip=signflip_flags[1],
+                order=order_fp,
+                order_tol=order_tolerance,
+                expected_order=expected_order,
+            )
 
         # Convert arrays to lists and create dictionary structure for report
         # R_table, p_table, GCI_table: convert 2D arrays to dicts keyed by level
@@ -230,13 +264,9 @@ def analyze_parameter(
                 "rel_extrapolation_error": rel_err_dict,
                 "gci_confidence_lower": gci_lower_dict,
                 "gci_confidence_upper": gci_upper_dict,
-                "order_finest_pair": (
-                    float(round(order_fp, 3)) if np.isfinite(order_fp) else float("nan")
-                ),
-                "order_tuple_avg": (
-                    float(round(order_avg, 3)) if np.isfinite(order_avg) else float("nan")
-                ),
-                "gci_finest_pair": float(round(gci_fp, 3)) if np.isfinite(gci_fp) else float("nan"),
+                "order_finest_pair": float(round(order_fp, 3)),
+                "order_tuple_avg": float(round(order_avg, 3)),
+                "gci_finest_pair": float(round(gci_fp, 3)),
                 "global_gci_ratio": global_gci,
                 "monotonic_table": monotonic_flags,
                 "signflip_table": signflip_flags,

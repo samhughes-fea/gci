@@ -108,3 +108,45 @@ def test_a_study_cannot_mix_sizes_and_counts():
 def test_a_mesh_needs_a_size():
     with pytest.raises(ValueError):
         MeshData(identifier="a", parameters={"phi": 1.0})
+
+
+@pytest.mark.parametrize("p", [0.5, 1.0, 2.0, 4.0, 6.0])
+@pytest.mark.parametrize("r21, r32", [(1.3, 2.0), (2.0, 1.3), (1.1, 3.0), (3.0, 1.1), (1.5, 1.5)])
+def test_order_is_recovered_with_uneven_refinement_ratios(r21, r32, p):
+    h = [1.0, r21, r21 * r32]
+    g = grid_convergence_index(h, [1.0 + 0.01 * x**p for x in h])
+    assert g.order == pytest.approx(p, rel=1e-6)
+    assert g.extrapolated == pytest.approx(1.0, rel=1e-8)
+    assert not g.diverging
+
+
+@pytest.mark.parametrize("r21, r32", [(1.3, 2.0), (2.0, 1.3), (1.1, 3.0)])
+def test_oscillatory_order_satisfies_the_celik_equation(r21, r32):
+    e21, e32 = 1.0, -4.0
+    p = observed_order(r21, r32, e21, e32)
+    q = math.log((r21**p + 1.0) / (r32**p + 1.0))
+    assert p == pytest.approx((math.log(4.0) + q) / math.log(r21), rel=1e-6)
+
+
+@pytest.mark.parametrize(
+    "h, values",
+    [
+        ([1.0, 2.0, 4.0], [1.0, 1.4, 1.5]),  # differences grow under refinement
+        ([1.0, 1.5, 3.0], [1.0, 1.4, 1.5]),
+        ([1.0, 2.0, 4.0], [1.0, 1.1, 1.2]),  # differences do not change: order zero
+        ([1.0, 2.0, 4.0], [1.0, 1.4, 1.3]),  # growing oscillation
+    ],
+)
+def test_a_diverging_result_has_no_order_or_gci(h, values):
+    g = grid_convergence_index(h, values)
+    assert g.diverging and not g.converged and not g.in_asymptotic_range()
+    assert math.isnan(g.order) and math.isnan(g.gci) and math.isnan(g.extrapolated)
+
+
+def test_nasa_worked_example():
+    """NPARC Alliance tutorial, "Examining Spatial (Grid) Convergence": pressure recovery."""
+    g = grid_convergence_index([1.0, 2.0, 4.0], [0.97050, 0.96854, 0.96178])
+    assert g.order == pytest.approx(1.786170, abs=1e-6)
+    assert g.extrapolated == pytest.approx(0.97130, abs=1e-5)
+    assert 100 * g.gci == pytest.approx(0.103083, abs=1e-5)
+    assert 100 * g.gci_coarse == pytest.approx(0.356249, abs=1e-5)

@@ -2,8 +2,13 @@
 Tests for study.py module.
 """
 
+import warnings
+
 import pytest
 
+from gci import grid_convergence_index
+from gci.analysis import analyze_parameter
+from gci.report import export_report
 from gci.study import ConvergenceStudy
 from gci.mesh import MeshData
 from gci.standards import AnalysisStandard
@@ -120,3 +125,83 @@ class TestConvergenceStudy:
         study = ConvergenceStudy(meshes=sample_meshes, standard=AnalysisStandard.NASA_CFD2030)
         results = study.perform_analysis()
         assert results["standard"] == "NASA CFD Vision 2030"
+
+
+def _windows(h, values, tuple_size=3):
+    meshes = [
+        MeshData(identifier=str(i), h=size, parameters={"q": value})
+        for i, (size, value) in enumerate(zip(h, values))
+    ]
+    study = ConvergenceStudy(
+        meshes, standard=AnalysisStandard.ASME_VV20_2009, tuple_size=tuple_size
+    )
+    results = study.perform_analysis()
+    for fmt in ("txt", "md", "latex"):
+        assert export_report(results, format_override=fmt)
+    return results["parameters"]["q"]["tuples"]
+
+
+@pytest.mark.parametrize("r", [1.2, 1.5, 2.0, 2.9])
+@pytest.mark.parametrize("p", [1, 2, 4])
+@pytest.mark.parametrize("tuple_size", [3, 4])
+@pytest.mark.parametrize("limit", [0.0, 1.0, -5.0])
+def test_clean_data_is_asymptotic(r, p, tuple_size, limit):
+    h = [0.1 * r**k for k in range(5)]
+    for window in _windows(h, [limit + 0.5 * x**p for x in h], tuple_size):
+        assert window["convergence_type"] == "asymptotic"
+        assert window["order_finest_pair"] == pytest.approx(p)
+        assert window["asymptotic_table"][1] and not window["signflip_table"][1]
+
+
+def test_study_agrees_with_the_three_mesh_gci_on_uneven_ratios():
+    h = [1.0, 1.3, 2.6]
+    values = [1.0 + 0.01 * x**2 for x in h]
+    (window,) = _windows(h, values)
+    assert window["order_finest_pair"] == 2.0
+    assert window["gci_finest_pair"] == round(100 * grid_convergence_index(h, values).gci, 3)
+
+
+@pytest.mark.parametrize("value", [0.0, 1.0, 1e-13])
+@pytest.mark.parametrize("tuple_size", [3, 4])
+def test_a_constant_result_has_converged(value, tuple_size):
+    window = _windows([1.0, 2.0, 4.0, 8.0], [value] * 4, tuple_size)[-1]
+    assert window["convergence_type"] == "converged"
+    assert window["gci_finest_pair"] == 0.0
+
+
+def test_a_zero_fine_value_has_an_order_but_no_finite_relative_gci():
+    (window,) = _windows([1.0, 2.0, 4.0], [0.0, 0.1, 0.5])
+    assert window["order_finest_pair"] == 2.0
+    assert window["gci_finest_pair"] == float("inf")
+
+
+def test_the_units_of_a_result_do_not_change_its_gci():
+    h = [1.0, 2.0, 4.0]
+    (a,), (b,) = (_windows(h, [s * (1 + 0.1 * x**2) for x in h]) for s in (1.0, 1e-13))
+    assert a["gci_finest_pair"] == b["gci_finest_pair"]
+
+
+@pytest.mark.parametrize(
+    "values, label",
+    [
+        ([1.0, 1.4, 1.5], "diverging"),
+        ([1.0, 1.1, 0.7], "oscillatory"),
+        ([1.0, 1.1, 1.4], "uncertain"),  # order 1.58
+        ([1.0, 1.0, 1.5], "uncertain"),  # no order
+    ],
+)
+def test_data_that_is_not_clean_is_not_asymptotic(values, label):
+    assert _windows([1.0, 2.0, 4.0], values)[0]["convergence_type"] == label
+
+
+def test_the_expected_order_decides_when_given():
+    meshes = [MeshData(identifier=str(h), h=h, parameters={"q": 1.0 + h}) for h in (4.0, 2.0, 1.0)]
+    for expected, label in ((None, "asymptotic"), (1.0, "asymptotic"), (2.0, "uncertain")):
+        (window,) = analyze_parameter(meshes, "q", 3, 1.25, 0.3, expected_order=expected)
+        assert window["convergence_type"] == label
+
+
+def test_a_study_leaves_the_warning_filters_alone(sample_meshes):
+    before = list(warnings.filters)
+    ConvergenceStudy(sample_meshes, standard=AnalysisStandard.ASME_VV20_2009).perform_analysis()
+    assert warnings.filters == before

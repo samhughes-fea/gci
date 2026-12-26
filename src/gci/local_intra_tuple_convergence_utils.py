@@ -5,21 +5,29 @@ from typing import Union, Tuple
 
 from .numerics import (
     safe_division,
-    compute_relative_difference,
     compute_absolute_difference,
     compute_gci,
 )
-from .three_mesh import observed_order
+from .three_mesh import grid_convergence_index
 
 
-def pair_orders(row: np.ndarray, ratios: np.ndarray) -> np.ndarray:
+def _relative_difference(a: float, b: float) -> float:
+    """|a - b| / |b| at any magnitude: 0 when equal, inf when only ``b`` is zero."""
+    if a == b:
+        return 0.0
+    return abs(a - b) / abs(b) if b != 0.0 else float("inf")
+
+
+def pair_orders(row: np.ndarray, ratios: np.ndarray, atol: float = 0.0) -> np.ndarray:
     """Observed order for each consecutive pair of a coarse-to-fine sequence of results.
 
     The order of convergence needs three results (Celik et al. 2008): pair ``i`` (results
     ``i`` and ``i + 1``) takes the order of the triple that ends at it, ``(i - 1, i, i + 1)``,
     or for the first pair the triple ``(0, 1, 2)``. ``ratios[i]`` is the refinement ratio
     h_i / h_{i+1} (> 1) between results ``i`` and ``i + 1``. Fewer than three finite results
-    give nan everywhere.
+    give nan everywhere, and so does a triple that does not converge. A triple whose
+    differences are round-off (within ``atol``, or the default tolerance of
+    ``grid_convergence_index``) has converged and gives inf.
     """
     v = np.asarray(row, dtype=float)
     m = v.shape[0]
@@ -31,9 +39,10 @@ def pair_orders(row: np.ndarray, ratios: np.ndarray) -> np.ndarray:
         c, md, f = v[j], v[j + 1], v[j + 2]
         if not (np.isfinite(c) and np.isfinite(md) and np.isfinite(f)):
             continue
-        out[i] = observed_order(
-            float(ratios[j + 1]), float(ratios[j]), float(md - f), float(c - md)
-        )
+        r21, r32 = float(ratios[j + 1]), float(ratios[j])
+        if not (r21 > 1.0 and r32 > 1.0):
+            continue
+        out[i] = grid_convergence_index([1.0, r21, r21 * r32], [f, md, c], atol=atol).order
     return out
 
 
@@ -76,7 +85,9 @@ def build_refinement_ratios(node_counts: Union[np.ndarray, list], dim: int) -> n
     return ratios
 
 
-def build_romberg_table(values: Union[np.ndarray, list], R: np.ndarray) -> np.ndarray:
+def build_romberg_table(
+    values: Union[np.ndarray, list], R: np.ndarray, atol: float = 0.0
+) -> np.ndarray:
     """
     Construct a full Richardson extrapolation (Romberg) table.
 
@@ -106,11 +117,14 @@ def build_romberg_table(values: Union[np.ndarray, list], R: np.ndarray) -> np.nd
 
     for k in range(1, n):
         ratios = _level_ratios(R, k, n - k)
-        orders = pair_orders(E[k - 1, : n - k + 1], ratios)
+        orders = pair_orders(E[k - 1, : n - k + 1], ratios, atol)
         for i in range(n - k):
             Ei = E[k - 1, i]
             Ej = E[k - 1, i + 1]
             r, p = ratios[i], orders[i]
+            if np.isinf(p):  # converged
+                E[k, i] = Ej
+                continue
             denom = r**p - 1 if np.isfinite(p) else 0
             E[k, i] = Ej + (Ej - Ei) / denom if denom != 0 else np.nan
     return E
@@ -142,7 +156,7 @@ def build_extrapolation_bounds(E: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
             Ekm1_ip1 = E[k - 1, i + 1]
             if np.isfinite(Ek_i) and np.isfinite(Ekm1_ip1):
                 abs_err[k, i] = compute_absolute_difference(Ek_i, Ekm1_ip1)
-                rel_err[k, i] = compute_relative_difference(Ek_i, Ekm1_ip1)
+                rel_err[k, i] = _relative_difference(Ek_i, Ekm1_ip1)
 
     return abs_err, rel_err
 
@@ -165,12 +179,13 @@ def build_gci_confidence_bounds(E: np.ndarray, GCI: np.ndarray) -> Tuple[np.ndar
     upper : np.ndarray
         Upper bound: E * (1 + GCI/100).
     """
-    lower = E * (1 - GCI / 100.0)
-    upper = E * (1 + GCI / 100.0)
+    with np.errstate(invalid="ignore"):  # a zero value has an infinite relative GCI
+        lower = E * (1 - GCI / 100.0)
+        upper = E * (1 + GCI / 100.0)
     return lower, upper
 
 
-def build_order_table(E: np.ndarray, R: np.ndarray) -> np.ndarray:
+def build_order_table(E: np.ndarray, R: np.ndarray, atol: float = 0.0) -> np.ndarray:
     """
     Build observed order-of-accuracy table from Richardson extrapolation data.
 
@@ -190,12 +205,12 @@ def build_order_table(E: np.ndarray, R: np.ndarray) -> np.ndarray:
     P = np.full_like(E, np.nan)
 
     for k in range(1, n):
-        P[k, : n - k] = pair_orders(E[k - 1, : n - k + 1], _level_ratios(R, k, n - k))
+        P[k, : n - k] = pair_orders(E[k - 1, : n - k + 1], _level_ratios(R, k, n - k), atol)
     return P
 
 
 def build_gci_and_rel_eps(
-    E: np.ndarray, R: np.ndarray, safety_factor: float
+    E: np.ndarray, R: np.ndarray, safety_factor: float, atol: float = 0.0
 ) -> Tuple[np.ndarray, np.ndarray]:
     """
     Compute Grid Convergence Index (GCI) and relative error values from Richardson table.
@@ -222,14 +237,17 @@ def build_gci_and_rel_eps(
 
     for k in range(1, n):
         ratios = _level_ratios(R, k, n - k)
-        orders = pair_orders(E[k - 1, : n - k + 1], ratios)
+        orders = pair_orders(E[k - 1, : n - k + 1], ratios, atol)
         for i in range(n - k):
             Ei = E[k - 1, i]
             Ej = E[k - 1, i + 1]
             if not (np.isfinite(Ei) and np.isfinite(Ej)):
                 continue
-            rel = compute_relative_difference(Ei, Ej)
+            rel = _relative_difference(Ei, Ej)
             Rel[k, i] = rel
+            if np.isinf(orders[i]):  # converged
+                GCI[k, i] = 0.0
+                continue
             GCI[k, i] = (
                 compute_gci(safety_factor, rel, ratios[i], orders[i])
                 if np.isfinite(orders[i])
@@ -262,7 +280,7 @@ def build_gci_ratio_table(GCI: np.ndarray) -> np.ndarray:
 
 
 def build_level_flags(
-    diffs: np.ndarray, gci_vals: np.ndarray, asymptotic_ratio: float
+    diffs: np.ndarray, gci_vals: np.ndarray, asymptotic_ratio: float, atol: float = 0.0
 ) -> Tuple[bool, bool, bool]:
     """
     Determine flags indicating convergence quality across levels.
@@ -275,18 +293,21 @@ def build_level_flags(
         GCI values for level k.
     asymptotic_ratio : float
         Tolerance threshold to assert asymptotic behavior.
+    atol : float
+        Differences up to this size are round-off and have no sign.
 
     Returns
     -------
     monotonic : bool
         True if all differences share the same sign.
     sign_flip : bool
-        True if there is any sign change between adjacent differences.
+        True if there is any sign change between adjacent differences that are not round-off.
     asymptotic : bool
         True if GCI drops by a factor greater than asymptotic_ratio.
     """
     monotonic = bool(np.all(diffs > 0) or np.all(diffs < 0))
-    sign_flip = bool(np.any(np.sign(diffs[:-1]) != np.sign(diffs[1:])))
+    signs = np.sign(diffs[np.abs(diffs) > atol])
+    sign_flip = bool(np.any(signs[:-1] != signs[1:]))
     asymptotic = bool(
         np.all(gci_vals[1:] < asymptotic_ratio * gci_vals[:-1]) if len(gci_vals) > 1 else False
     )

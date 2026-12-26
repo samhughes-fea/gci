@@ -19,6 +19,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `__email__` names the maintainer's current address, and the docs site and
   changelog links point at this repository's owner (`samhughes-fea`).
+- **Observed order with uneven refinement ratios**: the fixed-point iteration in
+  `three_mesh.py` could settle on a wrong order, or raise, when the coarse ratio r32 is
+  larger than r21 (exact second-order data with ratios 1.3 and 2 gave p = 3.71 and a GCI of
+  0.52 % instead of 1.24 %). The order is now found by bisection. Tools that take their GCI
+  from here get different numbers for such meshes; orders that were right stay the same to
+  the solver tolerance (#12).
+- A result whose changes do not shrink under refinement has no order: `GCIResult.diverging`
+  is true and the order, extrapolated value and GCI are nan. It used to get a positive
+  order and a GCI (#12).
+- `ConvergenceStudy` no longer raises on a constant result, a fine-mesh value of zero or
+  values near 1e-12 and below, and a study in strict mode no longer turns the caller's own
+  `RuntimeWarning`s into errors (#12).
+- `convergence_type` is "asymptotic" when every observed order in the window matches the
+  expected order, or a whole order when none is given. It used to need the GCI to fall below
+  a fixed fraction, which rejected clean data at small ratios or first order, and round-off
+  could label a clean four-mesh window "oscillatory". New labels: "converged" and
+  "diverging" (#12).
 
 ## [0.2.0] - 2026-12-05
 
