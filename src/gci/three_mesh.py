@@ -29,7 +29,7 @@ from 0 when s < 0. So it has one positive root when |e32 / e21| is above ln r32 
 suggest fixed-point iteration, which has the same root but need not reach it: for s > 0 the
 root repels the iteration when r32 is far enough above r21^2.
 
-Departure from Celik et al. (2008). When there is no positive root, their outer bars, which
+Departure from Celik et al. (2008), recorded in docs/decisions/0001. When there is no positive root, their outer bars, which
 they call "necessary to ensure extrapolation towards h = 0", still give a positive p. Here the
 result is marked ``diverging`` and its order, extrapolated value and GCI are nan. For equal
 ratios this is |e21 / e32| >= 1; Stern et al. (2006, eq. 19) call a ratio above 1 divergence
