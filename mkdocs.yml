@@ -76,5 +76,8 @@ nav:
     - Basic Usage: examples/basic.md
     - Advanced Usage: examples/advanced.md
     - Standards Comparison: examples/standards.md
+  - Bug Log: bug_log.md
+  - Decisions:
+    - "0001: No GCI without a positive order": decisions/0001-no-gci-without-a-positive-order.md
   - Contributing: contributing.md
 

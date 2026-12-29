@@ -12,22 +12,67 @@ medium and coarse meshes, r21 = h2/h1 and r32 = h3/h2, and phi_k the result on m
     e_ext     = |(phi_ext - phi1) / phi_ext|
     GCI_fine  = Fs e_a / (r21^p - 1),   Fs = 1.25
 
-The observed order p needs three results: one pair of meshes cannot give it. p is solved by
-fixed-point iteration (q = 0 when r21 = r32). s < 0 means the result oscillates between
-meshes; the estimate is then less reliable and the result says so. When e21 and e32 are
-both within ``max(atol, rtol |phi|)`` the result has converged (a quantity fixed by
-equilibrium, or zero by symmetry) and the GCI is zero; when only one of them is, the order
-is undefined and the result holds nan.
+The observed order p needs three results: one pair of meshes cannot give it. These formulas
+assume the one-term error model phi_k = phi_0 + C h_k^p, that is, a smooth enough solution,
+systematic refinement, meshes in the asymptotic range (where the lowest-order term of the
+error dominates; Roy 2005, sec. 2.3.2), and iterative and round-off errors negligible beside
+e21 and e32. Three values fix the three unknowns phi_0, C and p, so
+they cannot also test the model.
 
-``asymptotic_ratio`` is GCI32 / (r21^p GCI21) on absolute differences. It is exactly 1 when
-the three values follow phi_0 + C h^p, so it is 1 whenever a positive p fits the three
-values, and far from 1 when none does. ``in_asymptotic_range`` checks it.
+Solving for p. Without its outer bars the equation for p reads
+
+    ln|e32 / e21| = p ln r21 - q(p)
+
+and its right-hand side increases strictly with p > 0, from ln(ln r32 / ln r21) when s > 0 and
+from 0 when s < 0. So it has one positive root when |e32 / e21| is above ln r32 / ln r21
+(s > 0) or above 1 (s < 0), and none otherwise. The root is found by bisection. Celik et al.
+suggest fixed-point iteration, which has the same root but need not reach it: for s > 0 the
+root repels the iteration when r32 is far enough above r21^2.
+
+Departure from Celik et al. (2008), recorded in docs/decisions/0001. When there is no positive
+root, their outer bars, which they call "necessary to ensure extrapolation towards h = 0", still
+give a positive p. Here the result is marked ``diverging`` and its order, extrapolated value and
+GCI are nan. For equal ratios this is |e21 / e32| >= 1; Stern et al. (2006, eq. 19) call a ratio
+above 1 divergence and state that errors and uncertainties cannot be estimated; Eca and Hoekstra
+(2006) likewise do not use Richardson extrapolation there. It classifies these three values
+only: a sequence outside its asymptotic range can look divergent and still converge on finer
+meshes.
+
+s < 0 means the result oscillates between meshes. The equation for p then follows from an error
+(-1)^k C h_k^p, but phi_ext keeps the monotone formula, which does not return phi_0 for such an
+error. Celik et al. still apply the formulas, and so does this module; Stern et al. and Eca and
+Hoekstra use a bound from the range of the results instead. The estimate is less reliable and
+``oscillatory`` says so.
+
+When e21 and e32 are both within ``max(atol, rtol |phi|)`` the result does not change over the
+three meshes: it is reported as ``converged`` with a zero GCI (a quantity fixed by equilibrium,
+or zero by symmetry). Celik et al. warn that differences very close to zero can also be a sign
+of oscillation. When only one of the two is, the order is undefined and the result holds nan.
+
+``asymptotic_ratio`` is GCI32 / (r21^p GCI21) on absolute differences. It is exactly 1 when the
+three values follow phi_0 + C h^p, so with an observed order it is 1 for every monotone result
+that has one: ``in_asymptotic_range`` is then a check that an order was found, not evidence that
+the meshes are in the asymptotic range. For that, compare ``order`` with the formal order of the
+scheme: Celik et al. call agreement "a good indication", and disagreement not necessarily a sign
+of an unsatisfactory calculation.
 
 The meshes should refine systematically (the same topology, every size scaled), with r
 above about 1.3. For N elements or nodes filling a fixed domain of dimension d, the
 representative size is h = N^(-1/d) times a constant that cancels in every ratio.
 
-``gci`` and ``gci_coarse`` are fractions (0.01 is 1 %), not percentages.
+``gci`` and ``gci_coarse`` are fractions (0.01 is 1 %), not percentages. The GCI is an error
+band, not an error estimate, and its coverage is an empirical matter, not a theorem. Fs = 1.25
+follows Celik et al.; Roy (2005, sec. 3.4.3) gives it for an observed order that matches the
+formal order.
+
+References (with Celik et al. above):
+
+- Roy (2005), "Review of code and solution verification procedures for computational
+  simulation", J. Comput. Phys. 205, 131-156.
+- Stern, Wilson and Shao (2006), "Quantitative V&V of CFD simulations and certification of CFD
+  codes", Int. J. Numer. Meth. Fluids 50, 1335-1355.
+- Eca and Hoekstra (2006), "Discretization uncertainty estimation based on a least squares
+  version of the grid convergence index", 2nd Workshop on CFD Uncertainty Analysis, Lisbon.
 """
 
 from __future__ import annotations
@@ -44,6 +89,9 @@ SAFETY_FACTOR = 1.25
 SAFETY_FACTOR_FIXED_ORDER = 3.0
 """Celik et al. (2008) safety factor when the order is assumed rather than observed."""
 
+MIN_ORDER = 1e-6
+"""Orders below this are round-off about zero and count as no convergence."""
+
 
 @dataclass(frozen=True)
 class GCIResult:
@@ -59,6 +107,7 @@ class GCIResult:
     gci_coarse: float  # GCI_fine32, the same on the medium mesh
     oscillatory: bool
     converged: bool  # e21 and e32 zero to round-off
+    diverging: bool = False  # no positive order fits these three values
 
     @property
     def fine(self) -> float:
@@ -99,26 +148,45 @@ class GCIResult:
         return math.isfinite(self.order) and math.isfinite(ratio) and abs(ratio - 1.0) <= tol
 
 
+def _log_difference_ratio(p: float, a: float, b: float, s: float) -> float:
+    """ln|e32 / e21| of a result of order p > 0, with a = ln r21 and b = ln r32.
+
+    This is p ln r21 - q(p), Celik eq. 3 solved for the differences, written so that it does
+    not overflow. It rises steadily with p, so at most one p matches a measured ratio.
+    """
+    if s > 0.0:
+        return p * b + math.log(-math.expm1(-p * b)) - math.log(-math.expm1(-p * a))
+    return p * b + math.log1p(math.exp(-p * b)) - math.log1p(math.exp(-p * a))
+
+
 def observed_order(
     r21: float, r32: float, e21: float, e32: float, max_iter: int = 200, tol: float = 1e-10
 ) -> float:
     """Observed order p from refinement ratios r21, r32 and differences e21, e32 (Celik eqs. 3-5).
 
-    Returns nan when either difference is zero or a ratio is not above 1.
+    Returns nan when either difference is zero or a ratio is not above 1, and when no
+    positive order fits the three values, where Celik's absolute value would give one (see the
+    module notes).
     """
     if not (r21 > 1.0 and r32 > 1.0) or e21 == 0.0 or e32 == 0.0:
         return float("nan")
-    s = 1.0 if e32 / e21 > 0.0 else -1.0
-    ratio = abs(e32 / e21)
-    p = abs(math.log(ratio)) / math.log(r21)
+    s = 1.0 if (e32 > 0.0) == (e21 > 0.0) else -1.0
+    target = math.log(abs(e32)) - math.log(abs(e21))
+    a, b = math.log(r21), math.log(r32)
+    low, high = MIN_ORDER, 1.0
+    if _log_difference_ratio(low, a, b, s) >= target:
+        return float("nan")
+    while _log_difference_ratio(high, a, b, s) < target:
+        low, high = high, 2.0 * high
     for _ in range(max_iter):
-        a, b = r21**p - s, r32**p - s
-        q = math.log(a / b) if a > 0.0 and b > 0.0 else 0.0
-        p_new = abs(math.log(ratio) + q) / math.log(r21)
-        if abs(p_new - p) <= tol * max(1.0, p):
-            return p_new
-        p = p_new
-    return p
+        if high - low <= tol * max(1.0, low):
+            break
+        mid = 0.5 * (low + high)
+        if _log_difference_ratio(mid, a, b, s) < target:
+            low = mid
+        else:
+            high = mid
+    return 0.5 * (low + high)
 
 
 def size_from_count(count: float, dim: int) -> float:
@@ -171,6 +239,11 @@ def grid_convergence_index(
         return GCIResult(h_out, phi_out, nan, nan, float(e_a), nan, nan, nan, False, False)
     s = 1.0 if e32 / e21 > 0.0 else -1.0
     p = float(order) if order is not None else observed_order(r21, r32, e21, e32, max_iter, tol)
+    if math.isnan(p):
+        e_a = abs(e21 / phi[0]) if phi[0] != 0.0 else float("inf")
+        return GCIResult(
+            h_out, phi_out, nan, nan, float(e_a), nan, nan, nan, s < 0.0, False, diverging=True
+        )
     f21, f32 = r21**p - 1.0, r32**p - 1.0
     phi_ext = (r21**p * phi[0] - phi[1]) / f21
     e_a21 = abs(e21 / phi[0]) if phi[0] != 0.0 else float("inf")

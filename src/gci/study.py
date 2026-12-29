@@ -79,8 +79,6 @@ class ConvergenceStudy:
         self.validator = StandardValidator.from_standard(standard)
         self.tuple_size = tuple_size
         self.results: Optional[Dict] = None
-        if config.STRICT_MODE:
-            warnings.simplefilter("error", RuntimeWarning)
         if config.ENABLE_LOGGING:
             logger.info(
                 f"Initialized ConvergenceStudy with {len(self.meshes)} meshes, "
@@ -117,8 +115,16 @@ class ConvergenceStudy:
         ValueError
             If mesh sequence fails standard compliance checks.
         RuntimeWarning or RuntimeError
-            If config.STRICT_MODE is active and numerical anomalies are detected.
+            If config.STRICT_MODE is active and numerical anomalies are detected. The
+            caller's own warning filters are not changed.
         """
+        with warnings.catch_warnings():
+            if config.STRICT_MODE:
+                warnings.simplefilter("error", RuntimeWarning)
+            return self._perform_analysis()
+
+    def _perform_analysis(self) -> Dict:
+        """The body of ``perform_analysis``, run under its warning filters."""
         if config.ENABLE_LOGGING:
             logger.info("Starting convergence analysis")
 
