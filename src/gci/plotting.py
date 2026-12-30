@@ -62,43 +62,15 @@ def plot_gci_evolution(
         x = list(range(len(gci_values)))
         mesh_tuple = tup["mesh_tuple"]
 
-        # Get confidence bounds if available
-        if 1 in tup.get("gci_confidence_lower", {}) and 1 in tup.get("gci_confidence_upper", {}):
-            lower = tup["gci_confidence_lower"][1]
-            upper = tup["gci_confidence_upper"][1]
-            if len(lower) == len(gci_values) and len(upper) == len(gci_values):
-                ax.errorbar(
-                    x,
-                    gci_values,
-                    yerr=[
-                        np.array(gci_values) - np.array(lower),
-                        np.array(upper) - np.array(gci_values),
-                    ],
-                    marker="o",
-                    linestyle="-",
-                    color=colors[idx],
-                    label=f"Tuple {idx+1}: {'->'.join(mesh_tuple)}",
-                    capsize=3,
-                    capthick=1.5,
-                )
-            else:
-                ax.plot(
-                    x,
-                    gci_values,
-                    marker="o",
-                    linestyle="-",
-                    color=colors[idx],
-                    label=f"Tuple {idx+1}: {'->'.join(mesh_tuple)}",
-                )
-        else:
-            ax.plot(
-                x,
-                gci_values,
-                marker="o",
-                linestyle="-",
-                color=colors[idx],
-                label=f"Tuple {idx+1}: {'->'.join(mesh_tuple)}",
-            )
+        # The GCI is itself a band, in percent, so it carries no error bars.
+        ax.plot(
+            x,
+            gci_values,
+            marker="o",
+            linestyle="-",
+            color=colors[idx],
+            label=f"Tuple {idx+1}: {'->'.join(mesh_tuple)}",
+        )
 
     ax.set_xlabel("Mesh Pair Index", fontsize=12)
     ax.set_ylabel("GCI (%)", fontsize=12)
@@ -148,6 +120,7 @@ def plot_order_evolution(
     orders_finest = []
     orders_avg = []
     expected_order = None
+    tolerance = 0.1
     validation_results = []
 
     for idx, tup in enumerate(tuples):
@@ -166,6 +139,7 @@ def plot_order_evolution(
             if tup.get("order_validation"):
                 if expected_order is None:
                     expected_order = tup["order_validation"]["expected"]
+                    tolerance = tup["order_validation"].get("tolerance", tolerance)
                 validation_results.append(tup["order_validation"]["within_tolerance"])
             else:
                 validation_results.append(None)
@@ -216,8 +190,6 @@ def plot_order_evolution(
         )
 
         # Add tolerance band
-        # Assuming tolerance of 0.1 for visualization (could be extracted from results)
-        tolerance = 0.1
         ax.axhspan(
             expected_order - tolerance,
             expected_order + tolerance,
@@ -394,7 +366,8 @@ def plot_all(
             output_path / f"{parameter}_error_evolution.png", dpi=300, bbox_inches="tight"
         )
 
-        plt.close("all")
+        for fig in figures.values():
+            plt.close(fig)
 
     return figures
 

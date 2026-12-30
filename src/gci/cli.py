@@ -13,7 +13,7 @@ from typing import List
 
 from .mesh import MeshData
 from .study import ConvergenceStudy
-from .standards import AnalysisStandard
+from .standards import AnalysisStandard, StandardRegistry
 from .report import save_report, save_report_pdf
 from .config import configure_logging, set_strict_mode
 
@@ -242,18 +242,17 @@ def generate_plots(results: dict, output_dir: Path, verbose: bool = False) -> No
         if verbose:
             print(f"Generating plots for parameter: {param_name}")
 
-        try:
-            for plot_func, suffix in [
-                (plot_gci_evolution, "gci_evolution"),
-                (plot_order_evolution, "order_evolution"),
-                (plot_error_evolution, "error_evolution"),
-            ]:
+        for plot_func, suffix in [
+            (plot_gci_evolution, "gci_evolution"),
+            (plot_order_evolution, "order_evolution"),
+            (plot_error_evolution, "error_evolution"),
+        ]:
+            try:
                 fig = plot_func(results, param_name)
                 fig.savefig(output_dir / f"{param_name}_{suffix}.png", dpi=300, bbox_inches="tight")
                 plt.close(fig)
-        except Exception as e:
-            if verbose:
-                print(f"  Warning: Failed to generate plots for {param_name}: {e}")
+            except Exception as e:
+                print(f"Warning: no {suffix} plot for {param_name}: {e}", file=sys.stderr)
 
 
 def main() -> None:
@@ -271,7 +270,13 @@ def main() -> None:
         "-s",
         type=str,
         default="ASME",
-        help="Convergence standard (ASME, NASA, CUSTOM)",
+        help="Convergence standard (ASME, NASA, CUSTOM); CUSTOM needs --standard-file",
+    )
+    parser.add_argument(
+        "--standard-file",
+        type=str,
+        default=None,
+        help="JSON or YAML file with the parameters of a custom standard; implies CUSTOM",
     )
     parser.add_argument("--output", "-o", type=str, default=None, help="Output file path")
     parser.add_argument(
@@ -299,7 +304,11 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.enable_logging:
-        configure_logging(enabled=True, log_file=args.log_file)
+        try:
+            configure_logging(enabled=True, log_file=args.log_file)
+        except OSError as e:
+            print(f"Error: cannot write the log file: {e}", file=sys.stderr)
+            sys.exit(1)
     if args.strict_mode:
         set_strict_mode(strict=True)
 
@@ -331,8 +340,16 @@ def main() -> None:
             sys.exit(1)
 
         try:
-            standard = get_standard_from_name(args.standard)
-        except ValueError as e:
+            if args.standard_file:
+                StandardRegistry.load_standard_from_file(args.standard_file)
+                standard = AnalysisStandard.CUSTOM
+            else:
+                standard = get_standard_from_name(args.standard)
+                try:
+                    StandardRegistry.get_parameters(standard)
+                except KeyError:
+                    raise ValueError("--standard CUSTOM needs --standard-file") from None
+        except (OSError, ValueError) as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
 

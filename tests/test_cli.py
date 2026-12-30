@@ -199,3 +199,63 @@ class TestMain:
         mock_load.assert_called_once()
         mock_study.assert_called_once()
         mock_save.assert_called_once()
+
+
+def _run(tmp_path, *args):
+    """Run the command on a second-order study; return its exit code."""
+    meshes = [
+        {"id": str(i), "h": h, "parameters": {"q": 1 + h * h / 100}}
+        for i, h in enumerate([4, 2, 1])
+    ]
+    source = tmp_path / "meshes.json"
+    source.write_text(json.dumps(meshes))
+    argv = ["gci", "-i", str(source), "-o", str(tmp_path / "report.md"), *map(str, args)]
+    with patch("sys.argv", argv):
+        try:
+            main()
+        except SystemExit as e:
+            return e.code
+    return 0
+
+
+def test_plots_are_written(tmp_path):
+    assert _run(tmp_path, "--plots", "--plot-dir", tmp_path / "plots") == 0
+    names = {p.name for p in (tmp_path / "plots").iterdir()}
+    assert names == {f"q_{kind}_evolution.png" for kind in ("gci", "order", "error")}
+
+
+def test_a_failed_plot_is_reported_and_the_others_are_written(tmp_path, capsys):
+    with patch("gci.plotting.plot_gci_evolution", side_effect=ValueError("no data")):
+        assert _run(tmp_path, "--plots", "--plot-dir", tmp_path / "plots") == 0
+    assert "no gci_evolution plot for q: no data" in capsys.readouterr().err
+    assert len(list((tmp_path / "plots").iterdir())) == 2
+
+
+def test_enable_logging_writes_the_log(tmp_path):
+    log = tmp_path / "run.log"
+    assert _run(tmp_path, "--enable-logging", "--log-file", log) == 0
+    assert "gci.study - INFO - Analyzing parameter: q" in log.read_text()
+
+
+def test_a_custom_standard_comes_from_a_file(tmp_path, capsys):
+    from gci.standards import AnalysisStandard, StandardRegistry
+
+    with patch.dict(StandardRegistry._PARAMETERS):
+        StandardRegistry._PARAMETERS.pop(AnalysisStandard.CUSTOM, None)
+        assert _run(tmp_path, "--standard", "CUSTOM") == 1
+        assert "--standard-file" in capsys.readouterr().err
+        standard = tmp_path / "standard.json"
+        standard.write_text(
+            json.dumps(
+                {
+                    "min_refinement": 1.1,
+                    "max_refinement": 3.0,
+                    "asymptotic_ratio": 0.3,
+                    "safety_factor": 1.25,
+                    "order_tolerance": 0.1,
+                    "expected_order": 2.0,
+                }
+            )
+        )
+        assert _run(tmp_path, "--standard-file", standard) == 0
+    assert "Order Validation" in (tmp_path / "report.md").read_text()
