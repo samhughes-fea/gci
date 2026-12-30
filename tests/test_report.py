@@ -2,6 +2,7 @@
 Tests for report.py.
 """
 
+import math
 import re
 
 import pytest
@@ -71,8 +72,8 @@ def test_the_error_range_leaves_out_nan():
     results = _study([2.0, 2.0, 1.5, 1.1], tuple_size=4)
     (window,) = results["parameters"]["q_max"]["tuples"]
     errors = window["abs_extrapolation_error"][1]
-    assert errors[0] != errors[0] and errors[-1] == errors[-1]
-    least = format_float(min(e for e in errors if e == e))
+    assert math.isnan(errors[0]) and not math.isnan(errors[-1])
+    least = format_float(min(e for e in errors if not math.isnan(e)))
     assert f"abs_min={least}" in export_report(results, format_override="txt")
 
 
