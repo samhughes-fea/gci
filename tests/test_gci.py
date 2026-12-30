@@ -150,3 +150,18 @@ def test_nasa_worked_example():
     assert g.extrapolated == pytest.approx(0.97130, abs=1e-5)
     assert 100 * g.gci == pytest.approx(0.103083, abs=1e-5)
     assert 100 * g.gci_coarse == pytest.approx(0.356249, abs=1e-5)
+
+
+@pytest.mark.parametrize("size", [float("nan"), float("inf")])
+def test_mesh_sizes_must_be_finite(size):
+    with pytest.raises(ValueError, match="finite"):
+        grid_convergence_index([1.0, 2.0, size], [1.0, 1.1, 1.5])
+
+
+@pytest.mark.parametrize("safety_factor", [1.25, 3.0])
+def test_a_zero_fine_value_has_a_finite_band(safety_factor):
+    g = grid_convergence_index([1.0, 2.0, 6.0], [0.0, 0.3, 3.5], safety_factor)  # p = 2
+    assert g.gci == float("inf")
+    assert g.band == pytest.approx((-0.1 * safety_factor, 0.1 * safety_factor))
+    shifted = grid_convergence_index([1.0, 2.0, 6.0], [1.0, 1.3, 4.5], safety_factor)
+    assert g.band[1] - g.band[0] == pytest.approx(shifted.band[1] - shifted.band[0])
