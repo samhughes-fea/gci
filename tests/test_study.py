@@ -129,13 +129,13 @@ class TestConvergenceStudy:
         assert results["standard"] == "NASA CFD Vision 2030"
 
 
-def _windows(h, values, tuple_size=3):
+def _windows(h, values, tuple_size=3, expected_order=None):
     meshes = [
         MeshData(identifier=str(i), h=size, parameters={"q": value})
         for i, (size, value) in enumerate(zip(h, values))
     ]
     study = ConvergenceStudy(
-        meshes, standard=AnalysisStandard.ASME_VV20_2009, tuple_size=tuple_size
+        meshes, AnalysisStandard.ASME_VV20_2009, tuple_size, expected_order
     )
     results = study.perform_analysis()
     for fmt in ("txt", "md", "latex"):
@@ -149,7 +149,7 @@ def _windows(h, values, tuple_size=3):
 @pytest.mark.parametrize("limit", [0.0, 1.0, -5.0])
 def test_clean_data_is_asymptotic(r, p, tuple_size, limit):
     h = [0.1 * r**k for k in range(5)]
-    for window in _windows(h, [limit + 0.5 * x**p for x in h], tuple_size):
+    for window in _windows(h, [limit + 0.5 * x**p for x in h], tuple_size, p):
         assert window["convergence_type"] == "asymptotic"
         assert window["order_finest_pair"] == pytest.approx(p)
         assert window["asymptotic_table"][1] and not window["signflip_table"][1]
@@ -191,16 +191,41 @@ def test_the_units_of_a_result_do_not_change_its_gci():
         ([1.0, 1.4, 1.5], "diverging"),
         ([1.0, 1.1, 0.7], "oscillatory"),
         ([1.0, 1.1, 1.4], "uncertain"),  # order 1.58
+        ([1.0, 1.001, 2.025], "uncertain"),  # order 10
         ([1.0, 1.0, 1.5], "uncertain"),  # no order
     ],
 )
 def test_data_that_is_not_clean_is_not_asymptotic(values, label):
-    assert _windows([1.0, 2.0, 4.0], values)[0]["convergence_type"] == label
+    assert _windows([1.0, 2.0, 4.0], values, 3, 2.0)[0]["convergence_type"] == label
+
+
+@pytest.mark.parametrize("p", [1.0, 1.58, 2.0, 10.0])
+def test_without_a_formal_order_nothing_is_asymptotic(p):
+    h = [1.0, 2.0, 4.0]
+    (window,) = _windows(h, [1.0 + 0.001 * x**p for x in h])
+    assert window["convergence_type"] == "monotonic"
+    assert window["asymptotic_table"] == {1: None, 2: None}
+    assert window["order_validation"] is None
+
+
+def test_an_order_above_the_formal_order_warns_of_a_small_gci():
+    meshes = [
+        MeshData(identifier=str(h), h=h, parameters={"q": q})
+        for h, q in [(4.0, 2.025), (2.0, 1.001), (1.0, 1.0)]
+    ]
+    study = ConvergenceStudy(meshes, AnalysisStandard.ASME_VV20_2009, expected_order=2.0)
+    assert "the GCI may be too small" in export_report(study.perform_analysis())
+
+
+@pytest.mark.parametrize("order", [0.0, -1.0, float("nan"), float("inf")])
+def test_the_formal_order_must_be_positive(sample_meshes, order):
+    with pytest.raises(ValueError, match="expected_order"):
+        ConvergenceStudy(sample_meshes, AnalysisStandard.ASME_VV20_2009, expected_order=order)
 
 
 def test_the_expected_order_decides_when_given():
     meshes = [MeshData(identifier=str(h), h=h, parameters={"q": 1.0 + h}) for h in (4.0, 2.0, 1.0)]
-    for expected, label in ((None, "asymptotic"), (1.0, "asymptotic"), (2.0, "uncertain")):
+    for expected, label in ((None, "monotonic"), (1.0, "asymptotic"), (2.0, "uncertain")):
         (window,) = analyze_parameter(meshes, "q", 3, 1.25, 0.3, expected_order=expected)
         assert window["convergence_type"] == label
 

@@ -1,9 +1,9 @@
 # src\gci\study.py
 
 from typing import List, Dict, Optional
+import logging
 import math
 import warnings
-import logging
 
 from .mesh import MeshData, sort_coarse_to_fine, refinement_ratios as mesh_refinement_ratios
 from .standards import StandardValidator, AnalysisStandard
@@ -61,6 +61,9 @@ class ConvergenceStudy:
     tuple_size : int, optional
         Size of the sliding window (number of meshes per tuple) for local
         convergence analysis. Default is 3 (triplets).
+    expected_order : float, optional
+        Formal order of the scheme, such as 2. A window is called "asymptotic" only when
+        its observed orders match it. Default is the standard's own, which may be none.
 
     Attributes
     ----------
@@ -70,18 +73,33 @@ class ConvergenceStudy:
         Validator with standard-specific numerical thresholds and tolerances.
     tuple_size : int
         Size of the sliding window (number of meshes per tuple).
+    expected_order : Optional[float]
+        Formal order that observed orders are compared with, if any.
     results : Optional[Dict]
         Final structured report produced by the analysis.
     """
 
-    def __init__(self, meshes: List[MeshData], standard: AnalysisStandard, tuple_size: int = 3):
+    def __init__(
+        self,
+        meshes: List[MeshData],
+        standard: AnalysisStandard,
+        tuple_size: int = 3,
+        expected_order: Optional[float] = None,
+    ):
         if tuple_size < 2:
             raise ValueError(f"tuple_size must be at least 2, got {tuple_size}.")
+        if expected_order is not None and not 0 < expected_order < math.inf:
+            raise ValueError(f"expected_order must be positive and finite, got {expected_order}.")
         if len(meshes) < tuple_size:
             raise ValueError(f"Require at least {tuple_size} meshes, got {len(meshes)}.")
         self.meshes = sort_coarse_to_fine(meshes)
         self.validator = StandardValidator.from_standard(standard)
         self.tuple_size = tuple_size
+        self.expected_order = (
+            expected_order
+            if expected_order is not None
+            else self.validator.parameters.expected_order
+        )
         self.results: Optional[Dict] = None
         if config.ENABLE_LOGGING:
             logger.info(
@@ -177,7 +195,7 @@ class ConvergenceStudy:
                 safety_factor=self.validator.parameters.safety_factor,
                 asymptotic_ratio=self.validator.parameters.asymptotic_ratio,
                 order_tolerance=self.validator.parameters.order_tolerance,
-                expected_order=self.validator.parameters.expected_order,
+                expected_order=self.expected_order,
             )
             if config.ENABLE_LOGGING:
                 valid_tuples = [t for t in tuples if "error" not in t]

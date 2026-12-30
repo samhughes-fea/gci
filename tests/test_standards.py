@@ -8,6 +8,7 @@ import json
 from gci.standards import (
     AnalysisStandard,
     StandardParameters,
+    ComplianceReport,
     StandardRegistry,
     StandardValidator,
 )
@@ -219,3 +220,23 @@ def test_a_custom_standard_with_unusable_values_is_refused(change, monkeypatch, 
     with pytest.raises(ValueError, match="mapping"):
         StandardRegistry.load_standard_from_file(path)
     assert StandardRegistry._PARAMETERS == {}
+
+
+@pytest.mark.parametrize(
+    "expected, orders, asymptotic, order",
+    [
+        (None, [1.0, 1.0], "Not checked: no formal order given", "1.00 (Not checked)"),
+        (1.0, [1.0, 1.0], "Convergent", "1.00 (Acceptable)"),
+        (1.0, [0.02], "Non-asymptotic behavior detected", "0.02 (Uncertain)"),
+        (1.0, [1.0, float("inf")], "Convergent", "1.00 (Acceptable)"),  # inf: converged
+        (1.0, [1.0, float("nan")], "Non-asymptotic behavior detected", "1.00 (Uncertain)"),
+        (1.0, [float("nan")], "Non-asymptotic behavior detected", "none (Uncertain)"),
+        (1.0, [], "Non-asymptotic behavior detected", "none (Uncertain)"),
+        (None, [float("nan")], "Not checked: no formal order given", "none (Not checked)"),
+    ],
+)
+def test_compliance_compares_orders_with_the_formal_order(expected, orders, asymptotic, order):
+    report = ComplianceReport(AnalysisStandard.ASME_VV20_2009, expected)
+    text = report.generate_section({"ratios": [2.0, 2.0], "gci": [4.0, 2.0], "orders": orders})
+    assert f"**Asymptotic Convergence:** {asymptotic}" in text
+    assert f"Average order: {order}" in text

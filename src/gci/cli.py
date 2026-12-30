@@ -299,6 +299,12 @@ def main() -> None:
     parser.add_argument(
         "--tuple-size", "-t", type=int, default=3, help="Number of meshes per tuple"
     )
+    parser.add_argument(
+        "--expected-order",
+        type=float,
+        default=None,
+        help="Formal order of the scheme, such as 2, to compare the observed order with",
+    )
     parser.add_argument("--plots", "-p", action="store_true", help="Generate plot files")
     parser.add_argument("--plot-dir", type=str, default="plots", help="Directory for plot output")
     parser.add_argument("--verbose", "-v", action="store_true", help="Enable verbose output")
@@ -363,7 +369,12 @@ def main() -> None:
             sys.exit(1)
 
         try:
-            study = ConvergenceStudy(meshes=meshes, standard=standard, tuple_size=args.tuple_size)
+            study = ConvergenceStudy(
+                meshes=meshes,
+                standard=standard,
+                tuple_size=args.tuple_size,
+                expected_order=args.expected_order,
+            )
         except ValueError as e:
             print(f"Error creating convergence study: {e}", file=sys.stderr)
             print("\nTroubleshooting tips:", file=sys.stderr)

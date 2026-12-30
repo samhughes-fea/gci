@@ -11,9 +11,6 @@ tag and was not checked.
 | ID | Defect | Versions affected | Status |
 | --- | --- | --- | --- |
 | B-0045 | The "NASA CFD Vision 2030" standard has no source: the report of that name (Slotnick et al. 2014, NASA/CR-2014-218178) never mentions the GCI, a safety factor or limits on the refinement ratio. Its safety factor of 1.15 makes every GCI 8 % smaller than the 1.25 of Celik et al. (2008) | 0.2.0, main | Open, needs a decision (#15) |
-| B-0027 | `ComplianceReport` raises an unrelated error when an observed order is nan (no order) or infinite (converged), as a study can give | 0.2.0, main | Open; the change proposed for #13 replaces the lines at fault |
-| B-0023 | `ComplianceReport` calls clean data "non-asymptotic" when its GCI does not fall below a fixed fraction (first order at a ratio of 2), and calls an average order near zero "acceptable" | 0.2.0, main | Open, needs a decision (#13) |
-| B-0005 | With no expected order, a study labels any whole observed order "asymptotic", such as 10 for h = 1, 2, 4 and values 1, 1.001, 2.025 | 0.2.0, main | Open, needs a decision (#13) |
 
 ## Fixed
 
@@ -36,9 +33,11 @@ tag and was not checked.
 | B-0030 | `grid_convergence_index` accepted a zero, negative or non-finite fixed `order` or `safety_factor`, and gave a negative, zero or infinite GCI | 0.2.0, main | Fixed | `test_gci.py::test_a_fixed_order_and_a_safety_factor_must_be_positive_and_finite` | #16 |
 | B-0029 | `order_tuple_avg` counted the first mesh triple twice for a tuple size of 4 or more: two triples of order 1.807 and 2 gave 1.872, not 1.904 | 0.2.0, main | Fixed | `test_study.py::test_the_average_order_counts_each_triple_once` | #16 |
 | B-0028 | A study refused meshes whose ratio is exactly at a limit of the standard when round-off put it outside, such as h = 0.121, 0.11, 0.1 for the ASME limit of 1.1 | 0.2.0, main | Fixed | `test_study.py::test_a_ratio_at_the_limit_of_the_standard_is_allowed` | #16 |
+| B-0027 | `ComplianceReport` raises an unrelated error when an observed order is nan (no order) or infinite (converged), as a study can give | 0.2.0, main | Fixed | `test_standards.py::test_compliance_compares_orders_with_the_formal_order` | #17 |
 | B-0026 | `plot_all` closed every open figure when it saved its own, the caller's included | 0.2.0, main | Fixed | `test_plotting.py::test_plot_all_leaves_other_figures_open` | #14 |
 | B-0025 | `MeshData.from_dict` could not read what `to_dict` and `to_json` write | 0.2.0, main | Fixed | `test_mesh.py::test_a_saved_mesh_can_be_read_back` | #14 |
 | B-0024 | The range of extrapolation errors in a report depended on where a nan stood in the list, and could be nan although some errors were known | 0.2.0, main | Fixed | `test_report.py::test_the_error_range_leaves_out_nan` | #14 |
+| B-0023 | `ComplianceReport` calls clean data "non-asymptotic" when its GCI does not fall below a fixed fraction (first order at a ratio of 2), and calls an average order near zero "acceptable" | 0.2.0, main | Fixed | `test_standards.py::test_compliance_compares_orders_with_the_formal_order` | #17 |
 | B-0022 | `GCIResult.band` and a study's GCI bounds were nan when the fine-mesh value is zero. The relative GCI is infinite there, but the band is not | 0.2.0, main | Fixed | `test_gci.py::test_a_zero_fine_value_has_a_finite_band`, `test_study.py::test_a_zero_fine_value_has_finite_gci_bounds` | #14 |
 | B-0021 | `grid_convergence_index` accepted a mesh size of nan and gave a result with no order; an infinite size raised an unrelated error. On #12 both were labelled "diverging" | 0.2.0, main | Fixed | `test_gci.py::test_mesh_sizes_must_be_finite` | #14 |
 | B-0020 | The order plot always drew a tolerance of 0.1, whatever the standard's own | 0.2.0, main | Fixed | `test_plotting.py::test_order_plot_draws_the_tolerance_of_the_standard` | #14 |
@@ -56,6 +55,7 @@ tag and was not checked.
 | B-0008 | When an earlier window has an error, the changes in order and GCI from window to window are attached to the wrong window | 0.2.0, main | Fixed | `test_study.py::test_window_changes_follow_a_window_with_an_error` | #14 |
 | B-0007 | `rel_extrapolation_error` divides by the fine-mesh value. Its own description and Celik et al. (2008, eq. 6) divide by the extrapolated value (Celik's Table 1 case gives 1.74 % instead of 1.71 %) | 0.2.0, main | Fixed | `test_study.py::test_the_extrapolated_error_is_relative_to_the_extrapolated_value` | #14 |
 | B-0006 | A study's lower and upper GCI bounds are swapped when the result is negative | 0.2.0, main | Fixed | `test_study.py::test_the_gci_bounds_are_the_band_on_the_fine_value` | #14 |
+| B-0005 | With no expected order, a study labels any whole observed order "asymptotic", such as 10 for h = 1, 2, 4 and values 1, 1.001, 2.025 | 0.2.0, main | Fixed | `test_study.py::test_without_a_formal_order_nothing_is_asymptotic` | #17 |
 | B-0004 | A study in strict mode turned the caller's own `RuntimeWarning`s into errors | 0.2.0, main | Fixed | `test_study.py::test_a_study_leaves_the_warning_filters_alone` | #12 |
 | B-0003 | Clean data was labelled "uncertain" at small refinement ratios or first order, and "oscillatory" in some four-mesh windows | 0.2.0, main | Fixed | `test_study.py::test_clean_data_is_asymptotic` | #12 |
 | B-0002 | A study raised on a constant result, a fine-mesh value of zero, or values near 1e-12 and below | 0.2.0, main | Fixed | `test_study.py::test_a_constant_result_has_converged`, `test_a_zero_fine_value_has_an_order_but_no_finite_relative_gci`, `test_the_units_of_a_result_do_not_change_its_gci` | #12 |

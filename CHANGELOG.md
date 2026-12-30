@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Celik's absolute value gives such a sequence a positive order and a GCI, and this package
   used to report them. Stern et al. (2006) and Eca and Hoekstra (2006) hold that Richardson
   extrapolation gives no error estimate there (#12).
+- **`convergence_type` is "asymptotic" only when a formal order is given** and every observed
+  order in the window matches it. Without one, monotone data with an order is "monotonic", and
+  the report says that the order was not checked. Any whole order, even 10, used to count as
+  "asymptotic". `asymptotic_table` holds None where there is no order to compare with, and
+  `ComplianceReport` judges orders by the same rule. It no longer
+  raises on an order of nan or infinity, or on no orders. Orders and GCIs do not change (#17).
 
 ### Fixed
 
@@ -34,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   values near 1e-12 and below, and a study in strict mode no longer turns the caller's own
   `RuntimeWarning`s into errors (#12).
 - `convergence_type` is "asymptotic" when every observed order in the window matches the
-  expected order, or a whole order when none is given. It used to need the GCI to fall below
+  expected order (see above for when none is given). It used to need the GCI to fall below
   a fixed fraction, which rejected clean data at small ratios or first order, and round-off
   could label a clean four-mesh window "oscillatory". New labels: "converged" and
   "diverging" (#12).
@@ -82,8 +88,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ConvergenceStudy(..., expected_order=2)`, `gci --expected-order 2` and
+  `ComplianceReport(..., expected_order=2)` give the formal order of the scheme. A report warns
+  that the GCI may be too small when an observed order is above it (#17).
 - `GCIResult.safety_factor` and `StandardParameters.allows_refinement` (#16).
-
 - `gci --standard-file` reads a custom standard from JSON or YAML; `--standard CUSTOM` could
   not be used without it (#14).
 - `order_validation` holds the `tolerance` it was judged by (#14).
