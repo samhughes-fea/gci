@@ -158,7 +158,9 @@ def test_study_agrees_with_the_three_mesh_gci_on_uneven_ratios():
     values = [1.0 + 0.01 * x**2 for x in h]
     (window,) = _windows(h, values)
     assert window["order_finest_pair"] == 2.0
-    assert window["gci_finest_pair"] == round(100 * grid_convergence_index(h, values).gci, 3)
+    assert window["gci_finest_pair"] == pytest.approx(
+        100 * grid_convergence_index(h, values).gci
+    )
 
 
 @pytest.mark.parametrize("value", [0.0, 1.0, 1e-13])
@@ -178,7 +180,7 @@ def test_a_zero_fine_value_has_an_order_but_no_finite_relative_gci():
 def test_the_units_of_a_result_do_not_change_its_gci():
     h = [1.0, 2.0, 4.0]
     (a,), (b,) = (_windows(h, [s * (1 + 0.1 * x**2) for x in h]) for s in (1.0, 1e-13))
-    assert a["gci_finest_pair"] == b["gci_finest_pair"]
+    assert a["gci_finest_pair"] == pytest.approx(b["gci_finest_pair"])
 
 
 @pytest.mark.parametrize(
@@ -205,3 +207,68 @@ def test_a_study_leaves_the_warning_filters_alone(sample_meshes):
     before = list(warnings.filters)
     ConvergenceStudy(sample_meshes, standard=AnalysisStandard.ASME_VV20_2009).perform_analysis()
     assert warnings.filters == before
+
+
+@pytest.mark.parametrize("scale", [1.0, -1.0])
+def test_the_gci_bounds_are_the_band_on_the_fine_value(scale):
+    h, values = [1.0, 2.0, 4.0], [scale * v for v in (1.01, 1.04, 1.16)]
+    (window,) = _windows(h, values)
+    low, high = grid_convergence_index(h, values).band
+    assert low < values[0] < high
+    assert window["gci_confidence_lower"][1][-1] == pytest.approx(low)
+    assert window["gci_confidence_upper"][1][-1] == pytest.approx(high)
+
+
+def test_a_zero_fine_value_has_finite_gci_bounds():
+    h, values = [1.0, 2.0, 4.0], [0.0, 0.1, 0.5]
+    (window,) = _windows(h, values)
+    half_width = 1.25 * 0.1 / 3.0  # Fs |e21| / (r^p - 1), with p = 2
+    band = (window["gci_confidence_lower"][1][-1], window["gci_confidence_upper"][1][-1])
+    assert band == pytest.approx((-half_width, half_width))
+
+
+def test_the_extrapolated_error_is_relative_to_the_extrapolated_value():
+    # Results of Celik et al. (2008), Table 1, on rounded mesh counts.
+    meshes = [
+        MeshData(identifier=str(n), node_count=n, dim=2, parameters={"q": v})
+        for n, v in [(4500, 5.863), (8000, 5.972), (18000, 6.063)]
+    ]
+    study = ConvergenceStudy(meshes, standard=AnalysisStandard.ASME_VV20_2009)
+    (window,) = study.perform_analysis()["parameters"]["q"]["tuples"]
+    h = [m.size for m in meshes]
+    expected = grid_convergence_index(h, [m.parameters["q"] for m in meshes]).extrapolated_error
+    assert window["rel_extrapolation_error"][1][-1] == pytest.approx(expected)
+
+
+def test_window_changes_follow_a_window_with_an_error():
+    nan = float("nan")
+    values = [1.0 + 0.01 * 2.0 ** (2 * k) for k in range(5)] + [nan, 5.0]
+    windows = _windows([2.0**k for k in range(7)], values)
+    assert ["error" in w for w in windows] == [True, True, False, False, False]
+    assert ["inter_tuple" in w for w in windows] == [False, False, False, True, True]
+    for before, after in zip(windows[2:], windows[3:]):
+        change = after["gci_finest_pair"] - before["gci_finest_pair"]
+        assert after["inter_tuple"]["delta_gci_vs_prev_tuple"] == pytest.approx(change)
+
+
+def test_a_small_gci_is_not_stored_as_zero():
+    (window,) = _windows([1.0, 2.0, 4.0], [1 + 1e-6, 1 + 4e-6, 1 + 16e-6])
+    assert window["gci_finest_pair"] == pytest.approx(1.25e-4, rel=1e-4)
+
+
+def test_mesh_sizes_share_one_basis():
+    def results(h):
+        meshes = [
+            MeshData(identifier=str(n), node_count=n, h=size, parameters={"q": v})
+            for n, size, v in [(1000, h, 1.16), (8000, None, 1.04), (64000, None, 1.01)]
+        ]
+        study = ConvergenceStudy(meshes, standard=AnalysisStandard.ASME_VV20_2009)
+        return study.perform_analysis()
+
+    assert str(results(0.14)) == str(results(None))  # they hold nan
+
+
+@pytest.mark.parametrize("tuple_size", [-1, 0, 1])
+def test_a_window_needs_two_meshes(sample_meshes, tuple_size):
+    with pytest.raises(ValueError, match="tuple_size"):
+        ConvergenceStudy(sample_meshes, AnalysisStandard.ASME_VV20_2009, tuple_size)

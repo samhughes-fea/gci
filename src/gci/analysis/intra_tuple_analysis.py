@@ -3,7 +3,7 @@
 from typing import List, Dict, Optional
 import numpy as np
 
-from ..mesh import MeshData, refinement_ratios
+from ..mesh import MeshData, mesh_sizes
 from ..three_mesh import grid_convergence_index
 from ..local_intra_tuple_convergence_utils import (
     build_romberg_table,
@@ -126,6 +126,8 @@ def analyze_parameter(
     """
     n = tuple_size
     results: List[Dict] = []
+    # On the whole sequence, so that every window measures its meshes in the same way.
+    sizes = np.asarray(mesh_sizes(meshes), dtype=float)
 
     for start in range(len(meshes) - n + 1):
         subset = meshes[start : start + n]
@@ -156,13 +158,14 @@ def analyze_parameter(
             )
             continue
 
-        r = np.asarray(refinement_ratios(subset), dtype=float)
+        h = sizes[start : start + n]
+        r = h[:-1] / h[1:]
         atol = ROUND_OFF * float(np.abs(vals).max())
         R = build_romberg_table(vals, r, atol)
         p = build_order_table(R, r, atol)
         GCI, rel_eps = build_gci_and_rel_eps(R, r, safety_factor, atol)
         abs_err, rel_err = build_extrapolation_bounds(R)
-        gci_lower, gci_upper = build_gci_confidence_bounds(R, GCI)
+        gci_lower, gci_upper = build_gci_confidence_bounds(R, GCI, safety_factor)
 
         monotonic_flags, signflip_flags, asymp_flags = {}, {}, {}
         for lvl in range(1, n):
@@ -194,7 +197,7 @@ def analyze_parameter(
         # Classify convergence type
         finest = (
             grid_convergence_index(
-                [m.size for m in subset[-3:]], vals[-3:].tolist(), safety_factor, atol=atol
+                h[-3:].tolist(), vals[-3:].tolist(), safety_factor, atol=atol
             )
             if n >= 3
             else None
@@ -250,6 +253,7 @@ def analyze_parameter(
                 "expected": expected_order,
                 "observed": float(order_fp),
                 "deviation": float(order_deviation),
+                "tolerance": order_tolerance,
                 "within_tolerance": order_deviation <= order_tolerance,
             }
 
@@ -270,7 +274,7 @@ def analyze_parameter(
                 "gci_confidence_upper": gci_upper_dict,
                 "order_finest_pair": float(round(order_fp, 3)),
                 "order_tuple_avg": float(round(order_avg, 3)),
-                "gci_finest_pair": float(round(gci_fp, 3)),
+                "gci_finest_pair": float(gci_fp),
                 "global_gci_ratio": global_gci,
                 "monotonic_table": monotonic_flags,
                 "signflip_table": signflip_flags,

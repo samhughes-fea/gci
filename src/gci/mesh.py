@@ -113,7 +113,8 @@ class MeshData(BaseModel):
         ----------
         data : dict
             Input dictionary with keys 'id', 'parameters', and 'resolution'
-            (node count) or 'h' (size).
+            (node count) or 'h' (size). The names ``to_dict`` writes, 'identifier' and
+            'node_count', are read too.
 
         Returns
         -------
@@ -127,6 +128,8 @@ class MeshData(BaseModel):
         ValueError
             If parameters are not valid.
         """
+        aliases = {"identifier": "id", "node_count": "resolution"}
+        data = {**{aliases.get(k, k): v for k, v in data.items() if k in aliases}, **data}
         if not all(k in data for k in ("id", "parameters")) or not (
             "resolution" in data or "h" in data
         ):
@@ -189,16 +192,27 @@ def _use_h(meshes: Sequence[MeshData]) -> bool:
     raise ValueError("give every mesh h, or every mesh node_count: a study cannot mix them")
 
 
+def mesh_sizes(meshes: Sequence[MeshData]) -> List[float]:
+    """Representative sizes on one basis: ``h`` if every mesh gives it, else the node counts.
+
+    ``MeshData.size`` picks the basis mesh by mesh, so sizes from it need not be comparable.
+    """
+    if _use_h(meshes):
+        return [float(m.h) for m in meshes if m.h is not None]
+    return [size_from_count(m.node_count, m.dim) for m in meshes if m.node_count is not None]
+
+
 def sort_coarse_to_fine(meshes: Sequence[MeshData]) -> List[MeshData]:
     """The meshes from coarsest to finest: by ``h`` if every mesh gives it, else by node count."""
-    _use_h(meshes)
-    return sorted(meshes, key=lambda m: -m.size)
+    sizes = mesh_sizes(meshes)
+    return [meshes[i] for i in sorted(range(len(meshes)), key=lambda i: -sizes[i])]
 
 
 def refinement_ratios(meshes: Sequence[MeshData]) -> List[float]:
     """Refinement ratio r = h_coarse / h_fine of each consecutive pair of coarse-to-fine meshes.
 
-    Without ``h`` this is (N_fine / N_coarse)^(1/dim).
+    Unless every mesh gives ``h`` this is (N_fine / N_coarse)^(1/dim). Pass the whole
+    sequence: a part of it may use the other basis.
     """
-    _use_h(meshes)
-    return [meshes[i].size / meshes[i + 1].size for i in range(len(meshes) - 1)]
+    sizes = mesh_sizes(meshes)
+    return [coarse / fine for coarse, fine in zip(sizes, sizes[1:])]

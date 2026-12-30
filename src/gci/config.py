@@ -8,6 +8,9 @@ verbosity, and numerical tolerances. It can be imported anywhere
 in the codebase for consistent behavior.
 """
 
+import logging
+from typing import Optional
+
 # === Runtime Modes ===
 STRICT_MODE: bool = True
 """Promote warnings (e.g., near-zero division/log) to runtime errors."""
@@ -25,6 +28,9 @@ ENABLE_LOGGING: bool = False
 
 LOG_FILE: str = "convergence_analysis.log"
 """Default log file path."""
+
+_log_handler: Optional[logging.Handler] = None
+"""The handler ``configure_logging`` added to the package logger, if any."""
 
 # === Convergence Report Float Precision ===
 REPORT_FLOAT_PRECISION: int = 6
@@ -50,7 +56,9 @@ def set_strict_mode(strict: bool = True) -> None:
 
 def configure_logging(enabled: bool = False, log_file: str = "convergence_analysis.log") -> None:
     """
-    Configure logging settings.
+    Start or stop writing the package's log messages to a file.
+
+    Each call replaces the file of the call before it.
 
     Parameters
     ----------
@@ -59,6 +67,19 @@ def configure_logging(enabled: bool = False, log_file: str = "convergence_analys
     log_file : str
         Path to log file (default: "convergence_analysis.log").
     """
-    global ENABLE_LOGGING, LOG_FILE
+    global ENABLE_LOGGING, LOG_FILE, _log_handler
+    package_logger = logging.getLogger(__package__)
+    handler = logging.FileHandler(log_file, encoding="utf-8") if enabled else None
+    if _log_handler is not None:
+        package_logger.removeHandler(_log_handler)
+        _log_handler.close()
+        package_logger.setLevel(logging.NOTSET)
+    if handler is not None:
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+        )
+        package_logger.addHandler(handler)
+        package_logger.setLevel(logging.DEBUG)
+    _log_handler = handler
     ENABLE_LOGGING = enabled
     LOG_FILE = log_file

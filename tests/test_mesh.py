@@ -122,3 +122,9 @@ class TestMeshData:
         json_str = mesh.to_json(indent=2)
         # Check that it's properly formatted (has newlines)
         assert "\n" in json_str
+
+
+@pytest.mark.parametrize("size", [{"node_count": 1000}, {"h": 0.1}])
+def test_a_saved_mesh_can_be_read_back(size):
+    mesh = MeshData(identifier="m1", parameters={"p": 1.0}, dim=2, **size)
+    assert MeshData.from_dict(mesh.to_dict()) == mesh

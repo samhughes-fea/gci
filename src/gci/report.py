@@ -1,6 +1,6 @@
 # src\gci\report.py
 
-from typing import Any, Dict, Union, Optional
+from typing import Any, Dict, List, Optional, Tuple, Union
 import math
 from .config import REPORT_FORMAT, REPORT_FLOAT_PRECISION
 
@@ -19,14 +19,64 @@ def format_float(value: Union[float, int], precision: int = REPORT_FLOAT_PRECISI
     Returns
     -------
     str
-        Formatted string, "NaN" for NaN, "Inf" for infinity, "-Inf" for -infinity.
+        Formatted string, "NaN" for NaN, "Inf" for infinity, "-Inf" for -infinity. A value
+        that ``precision`` decimal places would show with few or no digits is given in
+        scientific notation.
     """
     if isinstance(value, float):
         if math.isnan(value):
             return "NaN"
         if math.isinf(value):
             return "Inf" if value > 0 else "-Inf"
+    if 0 < abs(value) < 10.0 ** -(precision // 2 + 1):
+        return f"{value:.{precision}e}"
     return f"{value:.{precision}f}"
+
+
+def _error_range(name: str, errors: List[float]) -> str:
+    """The least and greatest of ``errors``, leaving out nan unless there is nothing else."""
+    known = [e for e in errors if not math.isnan(e)] or [math.nan]
+    return f"{name}_min={format_float(min(known))}, {name}_max={format_float(max(known))}"
+
+
+def _window_change(tup: Dict) -> Tuple[str, str]:
+    """Signed changes in order and in GCI (percentage points) since the previous window."""
+    change = tup["inter_tuple"]
+    return (
+        format_float(change["delta_order_vs_prev_tuple"]),
+        format_float(change["delta_gci_vs_prev_tuple"]),
+    )
+
+
+def _separate_blocks(text: str) -> str:
+    """Put a blank line between Markdown headings, tables, lists and paragraphs.
+
+    Without one, the line after a table is read as another of its rows.
+    """
+    lines: List[str] = []
+    previous = ""
+    for line in text.split("\n"):
+        kind = next((mark for mark in ("|", "- ", "#") if line.startswith(mark)), "")
+        if line and lines and lines[-1] and (kind != previous or kind == "#"):
+            lines.append("")
+        lines.append(line)
+        previous = kind
+    return "\n".join(lines)
+
+
+_LATEX_ESCAPES = str.maketrans(
+    {
+        "\\": r"\textbackslash{}",
+        "~": r"\textasciitilde{}",
+        "^": r"\textasciicircum{}",
+        **{c: "\\" + c for c in "&%$#_{}"},
+    }
+)
+
+
+def _tex(value: object) -> str:
+    """``value`` as LaTeX text, with the special characters escaped."""
+    return str(value).translate(_LATEX_ESCAPES)
 
 
 def export_report(results: Dict, format_override: Optional[str] = None) -> str:
@@ -230,14 +280,12 @@ def _export_txt(results: Dict) -> str:
                 if abs_errs:
                     lines.append(
                         "  Extrapolation Error Bounds: "
-                        f"abs_min={format_float(min(abs_errs), p)}, "
-                        f"abs_max={format_float(max(abs_errs), p)}"
+                        f"{_error_range('abs', abs_errs)}"
                     )
                     if rel_errs:
                         lines.append(
                             "    Relative Error Bounds: "
-                            f"rel_min={format_float(min(rel_errs), p)}, "
-                            f"rel_max={format_float(max(rel_errs), p)}"
+                            f"{_error_range('rel', rel_errs)}"
                         )
         # Inter-tuple
         if len(data["tuples"]) > 1:
@@ -246,10 +294,8 @@ def _export_txt(results: Dict) -> str:
                 if "error" in tup:
                     continue
                 if "inter_tuple" in tup:
-                    d = tup["inter_tuple"]
-                    delta_order = d.get("delta_order", d.get("delta_order_vs_prev_tuple", 0))
-                    delta_gci = d.get("delta_gci", d.get("delta_gci_vs_prev_tuple", 0))
-                    lines.append(f"  Tuple {i}: Δorder={delta_order:.{p}f}, Δgci={delta_gci:.{p}f}")
+                    delta_order, delta_gci = _window_change(tup)
+                    lines.append(f"  Tuple {i}: Δorder={delta_order}, Δgci={delta_gci}")
     return "\n".join(lines)
 
 
@@ -375,13 +421,11 @@ def _export_markdown(results: Dict) -> str:
                 if abs_errs:
                     md.append(
                         "**Extrapolation Error Bounds:** "
-                        f"abs_min={format_float(min(abs_errs), p)}, "
-                        f"abs_max={format_float(max(abs_errs), p)}  "
+                        f"{_error_range('abs', abs_errs)}  "
                     )
                     if rel_errs:
                         md.append(
-                            f"  Relative Error Bounds: rel_min={format_float(min(rel_errs), p)}, "
-                            f"rel_max={format_float(max(rel_errs), p)}  "
+                            f"  Relative Error Bounds: {_error_range('rel', rel_errs)}  "
                         )
         # Inter-tuple
         if len(data["tuples"]) > 1:
@@ -392,11 +436,9 @@ def _export_markdown(results: Dict) -> str:
                 if "error" in tup:
                     continue
                 if "inter_tuple" in tup:
-                    d = tup["inter_tuple"]
-                    delta_order = d.get("delta_order", d.get("delta_order_vs_prev_tuple", 0))
-                    delta_gci = d.get("delta_gci", d.get("delta_gci_vs_prev_tuple", 0))
-                    md.append(f"| {i} | {delta_order:.{p}f} | {delta_gci:.{p}f} |")
-    return "\n".join(md)
+                    delta_order, delta_gci = _window_change(tup)
+                    md.append(f"| {i} | {delta_order} | {delta_gci} |")
+    return _separate_blocks("\n".join(md))
 
 
 # ==============================
@@ -408,9 +450,9 @@ def _export_latex(results: Dict) -> str:
     p = REPORT_FLOAT_PRECISION
     latex = [r"\documentclass{article}", r"\usepackage{booktabs}", r"\begin{document}"]
     latex.append(r"\section*{Convergence Study Report}")
-    latex.append(f"\\textbf{{Standard:}} {results['standard']}\\\\")
+    latex.append(f"\\textbf{{Standard:}} {_tex(results['standard'])}\\\\")
     latex.append(f"\\textbf{{Tuple Size:}} {results.get('tuple_size')}\\\\")
-    latex.append(f"\\textbf{{Meshes:}} {', '.join(results['meshes'])}\\\\\n")
+    latex.append(f"\\textbf{{Meshes:}} {_tex(', '.join(results['meshes']))}\n")
 
     # Executive Summary
     summary = _compute_summary(results)
@@ -420,7 +462,7 @@ def _export_latex(results: Dict) -> str:
     latex.append(f"\\item Total Tuples: {summary['total_tuples']}")
     latex.append(f"\\item Successful: {summary['successful_tuples']}")
     latex.append(f"\\item Failed: {summary['failed_tuples']}")
-    latex.append(f"\\item Convergence Types: {summary['convergence_types']}")
+    latex.append(f"\\item Convergence Types: {_tex(summary['convergence_types'])}")
     if summary["order_validations"]["pass"] + summary["order_validations"]["fail"] > 0:
         latex.append(
             f"\\item Order Validation: PASS={summary['order_validations']['pass']}, "
@@ -431,7 +473,7 @@ def _export_latex(results: Dict) -> str:
         latex.append(r"\subsubsection*{Warnings}")
         latex.append(r"\begin{itemize}")
         for warning in summary["warnings"]:
-            latex.append(f"\\item {warning}")
+            latex.append(f"\\item {_tex(warning)}")
         latex.append(r"\end{itemize}")
     # Per-mesh refinement ratios
     if "refinement_ratios" in results:
@@ -441,13 +483,15 @@ def _export_latex(results: Dict) -> str:
         latex.append(r"From & To & Ratio \\")
         latex.append(r"\midrule")
         for rr in results["refinement_ratios"]:
-            latex.append(f"{rr['from']} & {rr['to']} & {format_float(rr['ratio'], p)} \\\\")
+            latex.append(
+                f"{_tex(rr['from'])} & {_tex(rr['to'])} & {format_float(rr['ratio'], p)} \\\\"
+            )
         latex.append(r"\bottomrule\end{tabular}")
     for param, data in results["parameters"].items():
-        latex.append(f"\\subsection*{{Parameter: \texttt{{{param}}}}}")
+        latex.append(rf"\subsection*{{Parameter: \texttt{{{_tex(param)}}}}}")
         for idx, tup in enumerate(data["tuples"], 1):
             if "error" in tup:
-                latex.append(rf"{idx} & ERROR & \multicolumn{{3}}{{l}}{{{tup['error']}}}\\")
+                latex.append(f"Tuple {idx}: ERROR {_tex(tup['error'])}\n")
                 continue
             # Mesh-Pair
             latex.append(r"\subsubsection*{Mesh-Pair Metrics}")
@@ -491,7 +535,7 @@ def _export_latex(results: Dict) -> str:
                         else:
                             row_vals.append("-")
                     row = " & ".join(row_vals)
-                    latex.append(rf"{row_idx} & {row}\\\\")
+                    latex.append(rf"{row_idx} & {row} \\")
                 latex.append(r"\bottomrule\end{tabular}")
             # Global
             latex.append(r"\subsubsection*{Global Summaries}")
@@ -501,12 +545,12 @@ def _export_latex(results: Dict) -> str:
             glob = tup["global_gci_ratio"]
             latex.append(r"\begin{tabular}{lcccc}")
             latex.append(r"\toprule")
-            latex.append(r"Metric & Order_{fp} & Order_{avg} & GCI_{fp} & Ratio\\")
+            latex.append(r"Tuple & Order (finest) & Order (avg) & GCI (finest) & Ratio\\")
             latex.append(r"\midrule")
             glob_str = format_float(glob, p) if glob is not None else "N/A"
             latex.append(
                 rf"{idx} & {format_float(ofp, p)} & {format_float(oavg, p)} & "
-                rf"{format_float(gfp, p)}\% & {glob_str}\\\\"
+                rf"{format_float(gfp, p)}\% & {glob_str} \\"
             )
             latex.append(r"\bottomrule\end{tabular}")
             # Flags
@@ -546,13 +590,11 @@ def _export_latex(results: Dict) -> str:
                 )
                 if abs_errs:
                     latex.append(
-                        f"Extrapolation Error Bounds: abs_min={format_float(min(abs_errs), p)}, "
-                        f"abs_max={format_float(max(abs_errs), p)}\\\\"
+                        f"Extrapolation Error Bounds: {_tex(_error_range('abs', abs_errs))}\\\\"
                     )
                     if rel_errs:
                         latex.append(
-                            f"Relative Error Bounds: rel_min={format_float(min(rel_errs), p)}, "
-                            f"rel_max={format_float(max(rel_errs), p)}\\\\"
+                            f"Relative Error Bounds: {_tex(_error_range('rel', rel_errs))}\\\\"
                         )
         # Inter-tuple
         if len(data["tuples"]) > 1:
@@ -565,10 +607,8 @@ def _export_latex(results: Dict) -> str:
                 if "error" in tup:
                     continue
                 if "inter_tuple" in tup:
-                    d = tup["inter_tuple"]
-                    delta_order = d.get("delta_order", d.get("delta_order_vs_prev_tuple", 0))
-                    delta_gci = d.get("delta_gci", d.get("delta_gci_vs_prev_tuple", 0))
-                    latex.append(f"{i} & {delta_order:.{p}f} & {delta_gci:.{p}f}\\")
+                    delta_order, delta_gci = _window_change(tup)
+                    latex.append(rf"{i} & {delta_order} & {delta_gci} \\")
             latex.append(r"\bottomrule\end{tabular}")
     latex.append(r"\end{document}")
     return "\n".join(latex)

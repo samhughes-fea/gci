@@ -117,7 +117,14 @@ class GCIResult:
     @property
     def band(self) -> Tuple[float, float]:
         """The interval low to high: the fine-mesh value plus or minus its GCI."""
-        d = abs(self.fine) * self.gci
+        if self.fine == 0.0 and math.isfinite(self.order):
+            # The relative GCI is infinite, but the band Fs |e21| / (r21^p - 1) is not. Fs is
+            # recovered from the medium-mesh GCI; |e21| / (r21^p - 1) is |phi_ext - phi1|.
+            _, phi2, phi3 = self.values
+            f32 = (self.h[2] / self.h[1]) ** self.order - 1.0
+            d = self.gci_coarse * abs(phi2 / (phi3 - phi2)) * f32 * abs(self.extrapolated)
+        else:
+            d = abs(self.fine) * self.gci
         return self.fine - d, self.fine + d
 
     @property
@@ -218,8 +225,8 @@ def grid_convergence_index(
     phi = np.asarray(values, dtype=float)
     if hs.shape != (3,) or phi.shape != (3,):
         raise ValueError("the GCI needs exactly three meshes and three values")
-    if np.any(hs <= 0.0):
-        raise ValueError("mesh sizes must be positive")
+    if not np.all(np.isfinite(hs)) or np.any(hs <= 0.0):
+        raise ValueError("mesh sizes must be positive and finite")
     if not np.all(np.isfinite(phi)):
         raise ValueError("values must be finite")
     idx = np.argsort(hs)

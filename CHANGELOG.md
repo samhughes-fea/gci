@@ -38,6 +38,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a fixed fraction, which rejected clean data at small ratios or first order, and round-off
   could label a clean four-mesh window "oscillatory". New labels: "converged" and
   "diverging" (#12).
+- **Stored study results that change** (#14):
+  - `gci_confidence_lower` and `gci_confidence_upper` are the GCI band on the fine-mesh value
+    of each pair, as `GCIResult.band` is. They were centred on the extrapolated value, and
+    swapped for negative results.
+  - `rel_extrapolation_error` is relative to the extrapolated value, as in Celik et al. (2008,
+    eq. 6), not to the fine-mesh value.
+  - `gci_finest_pair` and the changes in GCI between windows are no longer rounded to 0.001,
+    which stored a small GCI as zero.
+  - `inter_tuple` belongs to the right window when an earlier one has an error, and only
+    adjacent windows are compared.
+  - Meshes that all have a node count, of which only some give `h`, are compared by node count
+    alone. The two were mixed, which gave a wrong order.
+- `GCIResult.band` is finite when the fine-mesh value is zero, and a mesh size of nan or
+  infinity raises `ValueError`. No other three-mesh result changes (#14).
+- Reports: Δorder and ΔGCI are the signed changes between windows (they were relative changes
+  without a sign), small values keep their digits, nan is left out of error ranges, Markdown
+  tables are separated and the LaTeX report compiles (#14).
+- `gci --plots` writes the GCI plot, a plot that fails is reported, the order plot draws the
+  standard's own tolerance, and `plot_all` leaves the caller's figures open (#14).
+- `configure_logging` and `gci --enable-logging` write the log file (#14).
+- A tuple size below 2 raises a clear `ValueError`, and `MeshData.from_dict` reads what
+  `to_dict` writes (#14).
+
+### Added
+
+- `gci --standard-file` reads a custom standard from JSON or YAML; `--standard CUSTOM` could
+  not be used without it (#14).
+- `order_validation` holds the `tolerance` it was judged by (#14).
 
 ## [0.2.0] - 2026-12-05
 
