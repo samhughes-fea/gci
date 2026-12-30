@@ -144,7 +144,7 @@ def build_extrapolation_bounds(E: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     abs_err : np.ndarray
         Absolute errors: |E[k,i] - E[k-1,i+1]|.
     rel_err : np.ndarray
-        Relative errors: |(E[k,i] - E[k-1,i+1]) / E[k,i]|.
+        Relative errors: |(E[k,i] - E[k-1,i+1]) / E[k,i]| (Celik et al. 2008, eq. 6).
     """
     n = E.shape[0]
     abs_err = np.full_like(E, np.nan)
@@ -156,14 +156,16 @@ def build_extrapolation_bounds(E: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
             Ekm1_ip1 = E[k - 1, i + 1]
             if np.isfinite(Ek_i) and np.isfinite(Ekm1_ip1):
                 abs_err[k, i] = compute_absolute_difference(Ek_i, Ekm1_ip1)
-                rel_err[k, i] = _relative_difference(Ek_i, Ekm1_ip1)
+                rel_err[k, i] = _relative_difference(Ekm1_ip1, Ek_i)
 
     return abs_err, rel_err
 
 
-def build_gci_confidence_bounds(E: np.ndarray, GCI: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+def build_gci_confidence_bounds(
+    E: np.ndarray, GCI: np.ndarray, safety_factor: float = 1.25
+) -> Tuple[np.ndarray, np.ndarray]:
     """
-    Construct symmetric confidence intervals from GCI values.
+    Construct the GCI band on the finer value of each pair, as ``GCIResult.band`` does.
 
     Parameters
     ----------
@@ -171,17 +173,29 @@ def build_gci_confidence_bounds(E: np.ndarray, GCI: np.ndarray) -> Tuple[np.ndar
         Richardson table (N x N).
     GCI : np.ndarray
         Grid Convergence Index values in percent (N x N).
+    safety_factor : float
+        Used only where the finer value is zero, and so the relative GCI infinite: the
+        half-width is then taken as Fs |E[k,i] - E[k-1,i+1]|, which it equals elsewhere.
 
     Returns
     -------
     lower : np.ndarray
-        Lower bound: E * (1 - GCI/100).
+        Lower bound: E[k-1,i+1] - |E[k-1,i+1]| GCI[k,i] / 100.
     upper : np.ndarray
-        Upper bound: E * (1 + GCI/100).
+        Upper bound: E[k-1,i+1] + |E[k-1,i+1]| GCI[k,i] / 100.
     """
-    with np.errstate(invalid="ignore"):  # a zero value has an infinite relative GCI
-        lower = E * (1 - GCI / 100.0)
-        upper = E * (1 + GCI / 100.0)
+    n = E.shape[0]
+    lower = np.full_like(E, np.nan)
+    upper = np.full_like(E, np.nan)
+    for k in range(1, n):
+        for i in range(n - k):
+            fine = E[k - 1, i + 1]
+            if fine != 0.0:
+                half_width = abs(fine) * GCI[k, i] / 100.0
+            else:
+                half_width = safety_factor * abs(E[k, i])
+            lower[k, i] = fine - half_width
+            upper[k, i] = fine + half_width
     return lower, upper
 
 

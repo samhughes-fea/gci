@@ -6,13 +6,7 @@ import logging
 from typing import Union
 from . import config
 
-# Configure logger
 logger = logging.getLogger(__name__)
-if config.ENABLE_LOGGING:
-    handler = logging.FileHandler(config.LOG_FILE)
-    handler.setFormatter(logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s"))
-    logger.addHandler(handler)
-    logger.setLevel(logging.DEBUG)
 
 # Note: STRICT_MODE check is done at runtime, not module load time
 

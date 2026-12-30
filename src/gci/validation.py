@@ -7,13 +7,7 @@ from .standards import StandardParameters
 from .exceptions import InvalidRefinementSequenceError, InvalidMeshParameterError
 from . import config
 
-# Configure logger
 logger = logging.getLogger(__name__)
-if config.ENABLE_LOGGING:
-    handler = logging.FileHandler(config.LOG_FILE)
-    handler.setFormatter(logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s"))
-    logger.addHandler(handler)
-    logger.setLevel(logging.DEBUG)
 
 
 def validate_mesh_sequence(
@@ -57,6 +51,7 @@ def validate_mesh_sequence(
             print(f"[Validation Error] {msg}")
         raise InvalidRefinementSequenceError(msg)
 
+    ratios = refinement_ratios(meshes)
     report = []
 
     for i in range(len(meshes) - 1):
@@ -93,7 +88,7 @@ def validate_mesh_sequence(
             )
             continue
 
-        ratio = refinement_ratios([m1, m2])[0]
+        ratio = ratios[i]
         valid = parameters.min_refinement <= ratio <= parameters.max_refinement
 
         message = (

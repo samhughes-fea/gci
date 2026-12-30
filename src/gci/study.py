@@ -16,13 +16,7 @@ from . import config
 from .analysis.intra_tuple_analysis import analyze_parameter
 from .analysis.inter_tuple_analysis import compute_inter_tuple_metrics
 
-# Configure logger
 logger = logging.getLogger(__name__)
-if config.ENABLE_LOGGING:
-    handler = logging.FileHandler(config.LOG_FILE)
-    handler.setFormatter(logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s"))
-    logger.addHandler(handler)
-    logger.setLevel(logging.DEBUG)
 
 
 class ConvergenceStudy:
@@ -73,6 +67,8 @@ class ConvergenceStudy:
     """
 
     def __init__(self, meshes: List[MeshData], standard: AnalysisStandard, tuple_size: int = 3):
+        if tuple_size < 2:
+            raise ValueError(f"tuple_size must be at least 2, got {tuple_size}.")
         if len(meshes) < tuple_size:
             raise ValueError(f"Require at least {tuple_size} meshes, got {len(meshes)}.")
         self.meshes = sort_coarse_to_fine(meshes)
@@ -182,51 +178,28 @@ class ConvergenceStudy:
                     "successfully"
                 )
 
-            # Compute inter-tuple metrics if we have multiple tuples
-            if len(tuples) > 1:
-                # Create temporary structure expected by compute_inter_tuple_metrics
-                temp_tuples = []
-                for tup in tuples:
-                    if "error" not in tup:
-                        temp_tuples.append(
-                            {
-                                "mesh_tuple": tup["mesh_tuple"],
-                                "global_intra_tuple": {
-                                    "order_finest_pair": tup.get("order_finest_pair", 0),
-                                    "gci_finest_pair": tup.get("gci_finest_pair", 0),
-                                },
-                            }
-                        )
-                    else:
-                        temp_tuples.append(tup)
-
-                # Only compute if we have at least 2 valid tuples
-                valid_tuples = [t for t in temp_tuples if "error" not in t]
-                if len(valid_tuples) > 1:
-                    inter_tuple_results = compute_inter_tuple_metrics(valid_tuples)
-                    # Merge inter-tuple data into tuples
-                    for i, inter_data in enumerate(inter_tuple_results):
-                        tuple_idx = i + 1  # inter_tuple_results starts from second tuple
-                        if tuple_idx < len(tuples) and "error" not in tuples[tuple_idx]:
-                            # Convert inter_tuple results to match expected format
-                            tuples[tuple_idx]["inter_tuple"] = {
-                                "delta_order": (
-                                    inter_data["global_inter_tuple"]["relative_order_change"]
-                                    if inter_data["global_inter_tuple"]["relative_order_change"]
-                                    else 0
-                                ),
-                                "delta_gci": (
-                                    inter_data["global_inter_tuple"]["relative_gci_change"]
-                                    if inter_data["global_inter_tuple"]["relative_gci_change"]
-                                    else 0
-                                ),
-                                "delta_order_vs_prev_tuple": inter_data["local_inter_tuple"][
-                                    "delta_order_vs_prev_tuple"
-                                ],
-                                "delta_gci_vs_prev_tuple": inter_data["local_inter_tuple"][
-                                    "delta_gci_vs_prev_tuple"
-                                ],
-                            }
+            # Compare each window with the one before it; one with an error has no metrics.
+            for prev, curr in zip(tuples, tuples[1:]):
+                if "error" in prev or "error" in curr:
+                    continue
+                (change,) = compute_inter_tuple_metrics(
+                    [
+                        {
+                            "mesh_tuple": t["mesh_tuple"],
+                            "global_intra_tuple": {
+                                "order_finest_pair": t["order_finest_pair"],
+                                "gci_finest_pair": t["gci_finest_pair"],
+                            },
+                        }
+                        for t in (prev, curr)
+                    ]
+                )
+                curr["inter_tuple"] = {
+                    # Relative changes, as magnitudes; the signed changes follow.
+                    "delta_order": change["global_inter_tuple"]["relative_order_change"] or 0,
+                    "delta_gci": change["global_inter_tuple"]["relative_gci_change"] or 0,
+                    **change["local_inter_tuple"],
+                }
 
             report["parameters"][param] = {"tuples": tuples}
 

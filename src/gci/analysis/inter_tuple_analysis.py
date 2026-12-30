@@ -50,10 +50,10 @@ def compute_inter_tuple_metrics(all_results: List[Dict]) -> List[Dict]:
         gci_curr = curr["gci_finest_pair"]
 
         delta_order = round(order_curr - order_prev, 3)
-        delta_gci = round(gci_curr - gci_prev, 3)
+        delta_gci = gci_curr - gci_prev
 
         rel_order = round(abs(delta_order / order_prev), 3) if order_prev else None
-        rel_gci = round(abs(delta_gci / gci_prev), 3) if gci_prev else None
+        rel_gci = abs(delta_gci / gci_prev) if gci_prev else None
 
         inter_results.append(
             {
