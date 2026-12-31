@@ -218,6 +218,13 @@ def _run(tmp_path, *args):
     return 0
 
 
+def test_the_formal_order_is_an_option(tmp_path):
+    assert _run(tmp_path) == 0
+    assert "monotonic (order not checked" in (tmp_path / "report.md").read_text()
+    assert _run(tmp_path, "--expected-order", "2") == 0
+    assert "**Convergence Type:** asymptotic" in (tmp_path / "report.md").read_text()
+
+
 def test_plots_are_written(tmp_path):
     assert _run(tmp_path, "--plots", "--plot-dir", tmp_path / "plots") == 0
     names = {p.name for p in (tmp_path / "plots").iterdir()}

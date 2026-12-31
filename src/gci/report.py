@@ -43,6 +43,19 @@ def _error_range(name: str, errors: List[float]) -> str:
     return f"{name}_min={format_float(min(known))}, {name}_max={format_float(max(known))}"
 
 
+def _flag(value: Optional[bool]) -> str:
+    """A flag, or "not checked" for None."""
+    return "not checked" if value is None else str(value)
+
+
+def _convergence_text(tup: Dict) -> str:
+    """The convergence type, saying so when the order was compared with nothing."""
+    kind = str(tup.get("convergence_type", "unknown"))
+    if kind == "monotonic":
+        return f"{kind} (order not checked: no formal order was given)"
+    return kind
+
+
 def _window_change(tup: Dict) -> Tuple[str, str]:
     """Signed changes in order and in GCI (percentage points) since the previous window."""
     change = tup["inter_tuple"]
@@ -174,6 +187,12 @@ def _compute_summary(results: Dict) -> Dict:
                             f"Parameter {param_name}: Order validation failed "
                             f"(expected {tup['order_validation']['expected']:.2f}, "
                             f"observed {tup['order_validation']['observed']:.2f})"
+                            + (
+                                "; the GCI may be too small"
+                                if tup["order_validation"]["observed"]
+                                > tup["order_validation"]["expected"]
+                                else ""
+                            )
                         )
 
     return summary
@@ -260,10 +279,10 @@ def _export_txt(results: Dict) -> str:
                 sf = tup["signflip_table"][lvl]
                 asym = tup["asymptotic_table"][lvl]
                 lines.append(
-                    f"    Level {lvl} flags: monotonic={mono}, signflip={sf}, asymptotic={asym}"
+                    f"    Level {lvl} flags: monotonic={mono}, signflip={sf}, asymptotic={_flag(asym)}"
                 )
             # Convergence type
-            conv_type = tup.get("convergence_type", "unknown")
+            conv_type = _convergence_text(tup)
             lines.append(f"  Convergence Type: {conv_type}")
             # Order validation
             if tup.get("order_validation"):
@@ -404,10 +423,10 @@ def _export_markdown(results: Dict) -> str:
                 md.append(
                     f"- Level {lvl}: monotonic={tup['monotonic_table'][lvl]}, "
                     f"signflip={tup['signflip_table'][lvl]}, "
-                    f"asymptotic={tup['asymptotic_table'][lvl]}  "
+                    f"asymptotic={_flag(tup['asymptotic_table'][lvl])}  "
                 )
             # Convergence type
-            conv_type = tup.get("convergence_type", "unknown")
+            conv_type = _convergence_text(tup)
             md.append(f"**Convergence Type:** {conv_type}  ")
             # Order validation
             if tup.get("order_validation"):
@@ -572,11 +591,11 @@ def _export_latex(results: Dict) -> str:
                 asym = tup["asymptotic_table"][lvl]
                 latex.append(
                     f"{lvl} & {'Y' if mono else 'N'} & {'Y' if sf else 'N'} & "
-                    f"{'Y' if asym else 'N'}\\\\"
+                    f"{'-' if asym is None else 'Y' if asym else 'N'}\\\\"
                 )
             latex.append(r"\bottomrule\end{tabular}")
             # Convergence type
-            conv_type = tup.get("convergence_type", "unknown")
+            conv_type = _convergence_text(tup)
             latex.append(r"\subsubsection*{Convergence Classification}")
             latex.append(f"Convergence Type: \\textbf{{{conv_type}}}\\\\")
             # Order validation

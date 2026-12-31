@@ -7,7 +7,7 @@ This module provides unified access to all convergence study routines, including
     - Romberg extrapolation (Richardson extrapolation table)
     - Grid Convergence Index (GCI) computation
     - Observed order of convergence estimation
-    - Convergence classification (asymptotic, oscillatory, uncertain)
+    - Convergence classification (asymptotic, monotonic, oscillatory, uncertain)
 
 **Inter-tuple analysis** (between adjacent sliding windows):
     - Comparison of convergence metrics across windows

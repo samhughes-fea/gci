@@ -18,12 +18,9 @@ ROUND_OFF = 1e-8
 """Changes below this fraction of a window's largest result are round-off."""
 
 
-def _matches_order(order: float, tol: float, expected: Optional[float] = None) -> bool:
-    """True when ``order`` is within ``tol`` of ``expected``, or of a whole order of 1 or more."""
-    if not np.isfinite(order):
-        return False
-    target = float(expected) if expected is not None else max(1.0, float(round(order)))
-    return bool(abs(order - target) <= tol)
+def _matches_order(order: float, tol: float, expected: float) -> bool:
+    """True when ``order`` is within ``tol`` of the formal order ``expected``."""
+    return bool(np.isfinite(order) and abs(order - expected) <= tol)
 
 
 def classify_convergence_type(
@@ -39,7 +36,8 @@ def classify_convergence_type(
     Parameters
     ----------
     asymptotic : bool
-        True if every observed order of the window matches the expected order.
+        True if every observed order of the window matches the expected order or, when no
+        expected order is given, if every triple of the window has an order.
     sign_flip : bool
         True if sign change observed between solution differences.
     order : float
@@ -47,18 +45,22 @@ def classify_convergence_type(
     order_tol : float
         Tolerance for deviation from the expected order.
     expected_order : float, optional
-        Order the scheme should show. Without it, the nearest whole order of 1 or more.
+        Formal order of the scheme. Without it no result is called asymptotic: three values
+        fit phi_0 + C h^p exactly, so nothing in the data can test the model.
 
     Returns
     -------
     str
-        One of 'asymptotic', 'oscillatory', or 'uncertain'. 'asymptotic' means that the
-        observed order agrees with the expected one, which Celik et al. (2008) call a good
-        indication of the asymptotic range; it is not a proof. Comparing with a whole order,
-        when no expected order is given, is a rule of thumb of this package.
+        One of 'asymptotic', 'monotonic', 'oscillatory', or 'uncertain'. 'asymptotic' means
+        that the observed order agrees with the expected one, which Celik et al. (2008) call
+        a good indication of the asymptotic range; it is not a proof. 'monotonic' is monotonic
+        convergence as in Stern et al. (2006), with an order that was compared with nothing.
     """
-    if asymptotic and not sign_flip and _matches_order(order, order_tol, expected_order):
-        return "asymptotic"
+    if asymptotic and not sign_flip:
+        if expected_order is None:
+            return "monotonic" if np.isfinite(order) else "uncertain"
+        if _matches_order(order, order_tol, expected_order):
+            return "asymptotic"
     if sign_flip:
         return "oscillatory"
     return "uncertain"
@@ -81,7 +83,7 @@ def analyze_parameter(
     - Richardson extrapolation (Romberg table)
     - Grid Convergence Index (GCI)
     - Observed order of convergence
-    - Convergence classification (asymptotic, oscillatory, uncertain)
+    - Convergence classification (asymptotic, monotonic, oscillatory, uncertain)
 
     The sliding window creates overlapping tuples. For example, with tuple_size=3:
     - Window 1: meshes[0:3] → analysis
@@ -106,9 +108,8 @@ def analyze_parameter(
     order_tolerance : float, optional
         Tolerance for deviation from the expected order (default: 0.1).
     expected_order : float, optional
-        Expected order of convergence (e.g., 2.0 for second-order scheme).
-        If provided, validates observed order against expected; otherwise the nearest
-        whole order of 1 or more is expected.
+        Formal order of the scheme (e.g., 2.0 for a second-order scheme). If provided,
+        validates observed order against it; otherwise no window is called asymptotic.
 
     Returns
     -------
@@ -120,7 +121,9 @@ def analyze_parameter(
         - order_finest_pair: Observed order from finest mesh pair
         - order_tuple_avg: Mean of the finite observed orders, one per mesh triple
         - gci_finest_pair: GCI from finest mesh pair
-        - convergence_type: Classification (asymptotic, oscillatory, uncertain,
+        - asymptotic_table: Whether every order of a level matches the expected order; None
+          where there is none to compare with (above level 1, or when none is given)
+        - convergence_type: Classification (asymptotic, monotonic, oscillatory, uncertain,
           converged when the finest three results agree to round-off, diverging when no
           positive order fits them)
         - And other convergence metrics
@@ -174,11 +177,12 @@ def analyze_parameter(
             gci_vals = GCI[lvl, : n - lvl]
             mono, sf, _ = build_level_flags(diffs, gci_vals, asymptotic_ratio, atol)
             # Only the first level shows the scheme's own order; later ones show what is left.
-            level_order = expected_order if lvl == 1 else None
-            asym = not sf and all(
-                np.isinf(q) or _matches_order(q, order_tolerance, level_order)
-                for q in p[lvl, : n - lvl]
-            )
+            asym = None
+            if lvl == 1 and expected_order is not None:
+                asym = not sf and all(
+                    np.isinf(q) or _matches_order(q, order_tolerance, expected_order)
+                    for q in p[lvl, : n - lvl]
+                )
             monotonic_flags[lvl] = mono
             signflip_flags[lvl] = sf
             asymp_flags[lvl] = asym
@@ -211,7 +215,11 @@ def analyze_parameter(
             convergence_type = "diverging"
         else:
             convergence_type = classify_convergence_type(
-                asymptotic=asymp_flags[1],
+                asymptotic=(
+                    not np.any(np.isnan(p[1, : n - 1]))
+                    if expected_order is None
+                    else bool(asymp_flags[1])
+                ),
                 sign_flip=signflip_flags[1],
                 order=order_fp,
                 order_tol=order_tolerance,

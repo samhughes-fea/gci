@@ -367,7 +367,7 @@ class ComplianceReport:
     Generates standards-compliant documentation.
     """
 
-    def __init__(self, standard: AnalysisStandard):
+    def __init__(self, standard: AnalysisStandard, expected_order: Optional[float] = None):
         """
         Initialize the compliance report.
 
@@ -375,8 +375,16 @@ class ComplianceReport:
         ----------
         standard : AnalysisStandard
             The selected verification standard.
+        expected_order : float, optional
+            Formal order of the scheme. Default is the standard's own, which may be none;
+            the observed orders are then reported but not judged.
         """
         self.validator = StandardValidator.from_standard(standard)
+        self.expected_order = (
+            expected_order
+            if expected_order is not None
+            else self.validator.parameters.expected_order
+        )
 
     def generate_section(self, analysis_data: Dict[str, List[float]]) -> str:
         """
@@ -400,7 +408,7 @@ class ComplianceReport:
         return (
             f"## {self.validator.standard.value} Compliance\n"
             f"**Refinement Validation:** {self._format_refinement(analysis_data['ratios'])}\n"
-            f"**Asymptotic Convergence:** {self._format_asymptotic(analysis_data['gci'])}\n"
+            f"**Asymptotic Convergence:** {self._format_asymptotic(analysis_data['orders'])}\n"
             f"**Order Consistency:** {self._format_order(analysis_data['orders'])}"
         )
 
@@ -408,14 +416,27 @@ class ComplianceReport:
         messages = [self.validator.validate_refinement(ratio)[1] for ratio in ratios]
         return "; ".join(messages)
 
-    def _format_asymptotic(self, gci: List[float]) -> str:
-        flags = [self.validator.is_asymptotic(gci[i - 1], gci[i]) for i in range(1, len(gci))]
-        return "Convergent" if all(flags) else "Non-asymptotic behavior detected"
+    def _matches(self, order: float) -> bool:
+        """True for an order within tolerance of the formal one, or inf (a converged result)."""
+        assert self.expected_order is not None
+        tolerance = self.validator.parameters.order_tolerance
+        return math.isinf(order) or abs(order - self.expected_order) <= tolerance
+
+    def _format_asymptotic(self, orders: List[float]) -> str:
+        if self.expected_order is None:
+            return "Not checked: no formal order given"
+        if orders and all(self._matches(order) for order in orders):
+            return "Convergent"
+        return "Non-asymptotic behavior detected"
 
     def _format_order(self, orders: List[float]) -> str:
-        avg_order = sum(orders) / len(orders)
-        delta = abs(avg_order - round(avg_order))
-        tol = self.validator.parameters.order_tolerance
-        return (
-            f"Average order: {avg_order:.2f} " f"({'Acceptable' if delta < tol else 'Uncertain'})"
-        )
+        finite = [order for order in orders if math.isfinite(order)]
+        average = f"{sum(finite) / len(finite):.2f}" if finite else "none"
+        if self.expected_order is None:
+            verdict = "Not checked"
+        elif any(math.isnan(order) for order in orders) or not orders:
+            verdict = "Uncertain"
+        else:
+            within = not finite or self._matches(sum(finite) / len(finite))
+            verdict = "Acceptable" if within else "Uncertain"
+        return f"Average order: {average} ({verdict})"
