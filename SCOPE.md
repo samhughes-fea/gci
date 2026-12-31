@@ -17,7 +17,7 @@ convergence, the Richardson-extrapolated value and the grid convergence index
   and how the order and GCI change from window to window.
 - Mesh sizes from a representative element size or from node counts, and checks
   on the refinement ratios.
-- Analysis standards (ASME V&V 20, NASA CFD Vision 2030, custom ones).
+- Analysis standards (ASME V&V 20, custom ones).
 - Reports (text, Markdown, LaTeX, PDF), plots and the `gci` command.
 
 ## Out of scope

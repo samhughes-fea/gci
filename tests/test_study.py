@@ -122,6 +122,7 @@ class TestConvergenceStudy:
             assert "tuples" in param_data
             assert isinstance(param_data["tuples"], list)
 
+    @pytest.mark.filterwarnings("ignore:The NASA:DeprecationWarning")
     def test_perform_analysis_nasa_standard(self, sample_meshes):
         """Test analysis with NASA standard."""
         study = ConvergenceStudy(meshes=sample_meshes, standard=AnalysisStandard.NASA_CFD2030)

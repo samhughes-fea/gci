@@ -10,7 +10,7 @@ tag and was not checked.
 
 | ID | Defect | Versions affected | Status |
 | --- | --- | --- | --- |
-| B-0045 | The "NASA CFD Vision 2030" standard has no source: the report of that name (Slotnick et al. 2014, NASA/CR-2014-218178) never mentions the GCI, a safety factor or limits on the refinement ratio. Its safety factor of 1.15 makes every GCI 8 % smaller than the 1.25 of Celik et al. (2008) | 0.2.0, main | Open, needs a decision (#15) |
+| B-0045 | The "NASA CFD Vision 2030" standard has no source: the report of that name (Slotnick et al. 2014, NASA/CR-2014-218178) never mentions the GCI, a safety factor or limits on the refinement ratio. Its safety factor of 1.15 makes every GCI 8 % smaller than the 1.25 of Celik et al. (2008) | 0.2.0, main | Open: deprecated in #16, numbers unchanged until it is removed in a later release (#15) |
 | B-0027 | `ComplianceReport` raises an unrelated error when an observed order is nan (no order) or infinite (converged), as a study can give | 0.2.0, main | Open; the change proposed for #13 replaces the lines at fault |
 | B-0023 | `ComplianceReport` calls clean data "non-asymptotic" when its GCI does not fall below a fixed fraction (first order at a ratio of 2), and calls an average order near zero "acceptable" | 0.2.0, main | Open, needs a decision (#13) |
 | B-0005 | With no expected order, a study labels any whole observed order "asymptotic", such as 10 for h = 1, 2, 4 and values 1, 1.001, 2.025 | 0.2.0, main | Open, needs a decision (#13) |
