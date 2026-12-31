@@ -36,7 +36,7 @@ def compute_inter_tuple_metrics(all_results: List[Dict]) -> List[Dict]:
         The first window is skipped since no prior window exists for comparison.
         Each result contains:
         - local_inter_tuple: Absolute changes (delta_order, delta_gci)
-        - global_inter_tuple: Relative changes (percent change)
+        - global_inter_tuple: Relative changes, as fractions; None when the previous value is 0
     """
     inter_results: List[Dict] = []
 

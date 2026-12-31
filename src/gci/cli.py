@@ -228,7 +228,12 @@ def get_standard_from_name(standard_name: str) -> AnalysisStandard:
 def generate_plots(results: dict, output_dir: Path, verbose: bool = False) -> None:
     """Generate plot files for all parameters in results."""
     try:
-        from .plotting import plot_gci_evolution, plot_order_evolution, plot_error_evolution
+        from .plotting import (
+            _plot_filename,
+            plot_error_evolution,
+            plot_gci_evolution,
+            plot_order_evolution,
+        )
         import matplotlib.pyplot as plt
     except ImportError:
         if verbose:
@@ -249,7 +254,11 @@ def generate_plots(results: dict, output_dir: Path, verbose: bool = False) -> No
         ]:
             try:
                 fig = plot_func(results, param_name)
-                fig.savefig(output_dir / f"{param_name}_{suffix}.png", dpi=300, bbox_inches="tight")
+                fig.savefig(
+                    output_dir / _plot_filename(param_name, suffix),
+                    dpi=300,
+                    bbox_inches="tight",
+                )
                 plt.close(fig)
             except Exception as e:
                 print(f"Warning: no {suffix} plot for {param_name}: {e}", file=sys.stderr)

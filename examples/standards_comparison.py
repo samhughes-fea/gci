@@ -5,7 +5,7 @@ This example demonstrates how to compare results using different convergence sta
 """
 
 from gci import MeshData, ConvergenceStudy
-from gci.standards import AnalysisStandard
+from gci.standards import AnalysisStandard, StandardRegistry
 from gci.report import save_report
 
 # Create sample mesh data
@@ -67,9 +67,10 @@ print("\n" + "="*50)
 print("Standards Comparison Summary")
 print("="*50)
 
-for name, results in results_comparison.items():
+for standard, name in standards:
+    results = results_comparison[name]
     print(f"\n{name} Standard:")
-    print(f"  Safety Factor: {results.get('standard', 'N/A')}")
+    print(f"  Safety Factor: {StandardRegistry.get_parameters(standard).safety_factor}")
     for param_name, param_data in results["parameters"].items():
         tuples = param_data.get("tuples", [])
         if tuples and "error" not in tuples[0]:

@@ -313,13 +313,13 @@ def build_level_flags(
     Returns
     -------
     monotonic : bool
-        True if all differences share the same sign.
+        True if all differences share the same sign, and none is round-off.
     sign_flip : bool
         True if there is any sign change between adjacent differences that are not round-off.
     asymptotic : bool
         True if GCI drops by a factor greater than asymptotic_ratio.
     """
-    monotonic = bool(np.all(diffs > 0) or np.all(diffs < 0))
+    monotonic = bool(np.all(diffs > atol) or np.all(diffs < -atol))
     signs = np.sign(diffs[np.abs(diffs) > atol])
     sign_flip = bool(np.any(signs[:-1] != signs[1:]))
     asymptotic = bool(

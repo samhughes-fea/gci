@@ -1,11 +1,13 @@
 # src\gci\report.py
 
 from typing import Any, Dict, List, Optional, Tuple, Union
+import html
 import math
-from .config import REPORT_FORMAT, REPORT_FLOAT_PRECISION
+import re
+from . import config
 
 
-def format_float(value: Union[float, int], precision: int = REPORT_FLOAT_PRECISION) -> str:
+def format_float(value: Union[float, int], precision: Optional[int] = None) -> str:
     """
     Format float value, handling NaN and infinity gracefully.
 
@@ -13,8 +15,8 @@ def format_float(value: Union[float, int], precision: int = REPORT_FLOAT_PRECISI
     ----------
     value : float or int
         Value to format.
-    precision : int
-        Number of decimal places.
+    precision : int, optional
+        Number of decimal places. Default is config.REPORT_FLOAT_PRECISION.
 
     Returns
     -------
@@ -23,6 +25,8 @@ def format_float(value: Union[float, int], precision: int = REPORT_FLOAT_PRECISI
         that ``precision`` decimal places would show with few or no digits is given in
         scientific notation.
     """
+    if precision is None:
+        precision = config.REPORT_FLOAT_PRECISION
     if isinstance(value, float):
         if math.isnan(value):
             return "NaN"
@@ -95,7 +99,7 @@ def export_report(results: Dict, format_override: Optional[str] = None) -> str:
     str
         Formatted report string (not applicable for PDF).
     """
-    fmt = format_override or REPORT_FORMAT
+    fmt = format_override or config.REPORT_FORMAT
     if fmt == "txt":
         return _export_txt(results)
     elif fmt == "md":
@@ -121,7 +125,7 @@ def save_report(results: Dict, filepath: str, format_override: Optional[str] = N
     format_override : str, optional
         Override the global REPORT_FORMAT setting.
     """
-    fmt = format_override or REPORT_FORMAT
+    fmt = format_override or config.REPORT_FORMAT
     if fmt == "pdf":
         save_report_pdf(results, filepath)
     else:
@@ -176,7 +180,7 @@ def _compute_summary(results: Dict) -> Dict:
 
 
 def _export_txt(results: Dict) -> str:
-    p = REPORT_FLOAT_PRECISION
+    p = config.REPORT_FLOAT_PRECISION
     lines = [
         "CONVERGENCE STUDY REPORT",
         f"Standard: {results['standard']}",
@@ -229,7 +233,7 @@ def _export_txt(results: Dict) -> str:
                 )
                 lines.append(
                     f"    Pair {i+1}: R={format_float(r, p)}, err={format_float(err, p)}, "
-                    f"rel={format_float(rel, p)}, GCI={format_float(gci, p)}"
+                    f"rel={format_float(rel, p)}, GCI={format_float(gci, p)} %"
                 )
             # Romberg / order / GCI tables
             lines.append("  Richardson Extrapolation Table:")
@@ -248,7 +252,7 @@ def _export_txt(results: Dict) -> str:
             glob_str = format_float(glob, p) if glob is not None else "N/A"
             lines.append(
                 f"  Global: order_fp={format_float(ofp, p)}, order_avg={format_float(oavg, p)}, "
-                f"gci_fp={format_float(gfp, p)}, ratio={glob_str}"
+                f"gci_fp={format_float(gfp, p)} %, ratio={glob_str}"
             )
             # Flags
             for lvl in tup["monotonic_table"]:
@@ -295,7 +299,9 @@ def _export_txt(results: Dict) -> str:
                     continue
                 if "inter_tuple" in tup:
                     delta_order, delta_gci = _window_change(tup)
-                    lines.append(f"  Tuple {i}: Δorder={delta_order}, Δgci={delta_gci}")
+                    lines.append(
+                        f"  Tuple {i}: Δorder={delta_order}, Δgci={delta_gci} percentage points"
+                    )
     return "\n".join(lines)
 
 
@@ -305,7 +311,7 @@ def _export_txt(results: Dict) -> str:
 
 
 def _export_markdown(results: Dict) -> str:
-    p = REPORT_FLOAT_PRECISION
+    p = config.REPORT_FLOAT_PRECISION
     md = [
         "# Convergence Study Report",
         f"**Standard:** {results['standard']}  ",
@@ -336,7 +342,8 @@ def _export_markdown(results: Dict) -> str:
         md.append("| From | To | Ratio |")
         md.append("|------|----|-------|")
         for rr in results["refinement_ratios"]:
-            md.append(f"| {rr['from']} | {rr['to']} | {format_float(rr['ratio'], p)} |")
+            names = " | ".join(str(rr[end]).replace("|", r"\|") for end in ("from", "to"))
+            md.append(f"| {names} | {format_float(rr['ratio'], p)} |")
     for param, data in results["parameters"].items():
         md.append(f"## Parameter: `{param}`")
         for idx, tup in enumerate(data["tuples"], 1):
@@ -346,7 +353,7 @@ def _export_markdown(results: Dict) -> str:
             md.append(f"### Tuple {idx}: Mesh Tuple `{' → '.join(tup['mesh_tuple'])}`")
             # Mesh-Pair Metrics
             md.append("**Mesh-Pair Metrics**")
-            md.append("| Pair | R | Error | RelErr | GCI |")
+            md.append("| Pair | R | Error | RelErr | GCI (%) |")
             md.append("|------|---|-------|--------|-----|")
             for i, r in enumerate(tup["refinement_ratios"]):
                 err = tup["errors"][i] if i < len(tup["errors"]) else float("nan")
@@ -389,7 +396,7 @@ def _export_markdown(results: Dict) -> str:
             glob_str = format_float(glob, p) if glob is not None else "N/A"
             md.append(f"- Order (finest): {format_float(ofp, p)}  ")
             md.append(f"- Order (avg): {format_float(oavg, p)}  ")
-            md.append(f"- GCI (finest): {format_float(gfp, p)}  ")
+            md.append(f"- GCI (finest): {format_float(gfp, p)} %  ")
             md.append(f"- GCI Ratio: {glob_str}  ")
             # Flags
             md.append("**Flags by Level**")
@@ -430,7 +437,7 @@ def _export_markdown(results: Dict) -> str:
         # Inter-tuple
         if len(data["tuples"]) > 1:
             md.append("## Inter-Tuple Trends")
-            md.append("| Tuple | ΔOrder | ΔGCI |")
+            md.append("| Tuple | ΔOrder | ΔGCI (percentage points) |")
             md.append("|-------|--------|------|")
             for i, tup in enumerate(data["tuples"], 1):
                 if "error" in tup:
@@ -447,7 +454,7 @@ def _export_markdown(results: Dict) -> str:
 
 
 def _export_latex(results: Dict) -> str:
-    p = REPORT_FLOAT_PRECISION
+    p = config.REPORT_FLOAT_PRECISION
     latex = [r"\documentclass{article}", r"\usepackage{booktabs}", r"\begin{document}"]
     latex.append(r"\section*{Convergence Study Report}")
     latex.append(f"\\textbf{{Standard:}} {_tex(results['standard'])}\\\\")
@@ -497,7 +504,7 @@ def _export_latex(results: Dict) -> str:
             latex.append(r"\subsubsection*{Mesh-Pair Metrics}")
             latex.append(r"\begin{tabular}{lcccc}")
             latex.append(r"\toprule")
-            latex.append(r"Pair & R & Error & RelErr & GCI \\")
+            latex.append(r"Pair & R & Error & RelErr & GCI (\%) \\")
             latex.append(r"\midrule")
             for i, r in enumerate(tup["refinement_ratios"]):
                 err = tup["errors"][i] if i < len(tup["errors"]) else float("nan")
@@ -601,7 +608,7 @@ def _export_latex(results: Dict) -> str:
             latex.append(r"\subsection*{Inter-Tuple Trends}")
             latex.append(r"\begin{tabular}{lcc}")
             latex.append(r"\toprule")
-            latex.append(r"Tuple & DeltaOrder & DeltaGCI\\")
+            latex.append(r"Tuple & DeltaOrder & DeltaGCI (percentage points)\\")
             latex.append(r"\midrule")
             for i, tup in enumerate(data["tuples"], 1):
                 if "error" in tup:
@@ -669,7 +676,9 @@ def save_report_pdf(results: Dict, output_path: str) -> None:
                     try:
                         img_base64 = generate_plot_base64(results, param_name, plot_type)
                         plot_html.append('<div style="page-break-inside: avoid; margin: 20px 0;">')
-                        plot_html.append(f"<h3>Parameter: {param_name} - {plot_name}</h3>")
+                        plot_html.append(
+                            f"<h3>Parameter: {html.escape(param_name)} - {plot_name}</h3>"
+                        )
                         plot_html.append(
                             f'<img src="{img_base64}" style="max-width: 100%; height: auto;" />'
                         )
@@ -720,11 +729,11 @@ def _markdown_to_html(md_content: str) -> str:
     try:
         import markdown
 
-        html = markdown.markdown(md_content, extensions=["tables", "fenced_code", "codehilite"])
+        body = markdown.markdown(md_content, extensions=["tables", "fenced_code", "codehilite"])
     except ImportError:
         # Fallback: simple conversion
         html_lines = []
-        lines = md_content.split("\n")
+        lines = html.escape(md_content, quote=False).split("\n")
         in_table = False
 
         for line in lines:
@@ -739,21 +748,22 @@ def _markdown_to_html(md_content: str) -> str:
             elif "|" in line and line.strip().startswith("|"):
                 if not in_table:
                     html_lines.append('<table class="table">')
-                    html_lines.append("<thead>")
                     in_table = True
 
-                # Parse table row
-                cells = [cell.strip() for cell in line.split("|") if cell.strip()]
+                # Parse table row. The rows are not a header group: a page must be able to
+                # break between them, or a table longer than a page is lost.
+                cells = [
+                    cell.strip().replace(r"\|", "|")
+                    for cell in re.split(r"(?<!\\)\|", line)
+                    if cell.strip()
+                ]
                 if "---" not in line and cells:  # Skip separator lines
-                    if len(html_lines) > 0 and html_lines[-1].endswith("</thead>"):
-                        html_lines.append("<tbody>")
                     html_lines.append("<tr>")
                     for cell in cells:
                         html_lines.append(f"<td>{cell}</td>")
                     html_lines.append("</tr>")
             else:
                 if in_table:
-                    html_lines.append("</tbody>")
                     html_lines.append("</table>")
                     in_table = False
 
@@ -768,10 +778,9 @@ def _markdown_to_html(md_content: str) -> str:
                     html_lines.append("<br>")
 
         if in_table:
-            html_lines.append("</tbody>")
             html_lines.append("</table>")
 
-        html = "\n".join(html_lines)
+        body = "\n".join(html_lines)
 
     # Wrap in HTML document
     html_doc = f"""<!DOCTYPE html>
@@ -793,7 +802,7 @@ def _markdown_to_html(md_content: str) -> str:
     </style>
 </head>
 <body>
-{html}
+{body}
 </body>
 </html>"""
 

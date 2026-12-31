@@ -54,7 +54,7 @@ results = study.perform_analysis()
 
 # Export results
 from gci.report import save_report
-save_report(results, "convergence_report.md")
+save_report(results, "convergence_report.md", format_override="md")
 ```
 
 ### One result on three meshes

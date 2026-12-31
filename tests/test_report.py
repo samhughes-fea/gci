@@ -4,11 +4,12 @@ Tests for report.py.
 
 import math
 import re
+import sys
 
 import pytest
 
-from gci import ConvergenceStudy, MeshData, AnalysisStandard
-from gci.report import export_report, format_float
+from gci import AnalysisStandard, ConvergenceStudy, MeshData, config
+from gci.report import _markdown_to_html, export_report, format_float
 
 
 def _results():
@@ -99,3 +100,44 @@ def test_latex_text_is_escaped_and_rows_end():
         if "&" in line.replace(r"\&", ""):
             assert inside, line
         inside = inside and r"\end{tabular}" not in line
+
+
+def test_reports_say_that_the_gci_is_in_percent():
+    results = _study([1.16, 1.04, 1.01])
+    (window,) = results["parameters"]["q_max"]["tuples"]
+    gci = format_float(window["gci_finest_pair"])
+    assert f"gci_fp={gci} %" in export_report(results, "txt")
+    markdown = export_report(results, "md")
+    assert f"- GCI (finest): {gci} %" in markdown and "| GCI (%) |" in markdown
+    assert r"& GCI (\%) \\" in export_report(results, "latex")
+
+
+def test_the_report_settings_are_read_when_a_report_is_written(monkeypatch):
+    results = _study([1.16, 1.04, 1.01])
+    monkeypatch.setattr(config, "REPORT_FORMAT", "md")
+    monkeypatch.setattr(config, "REPORT_FLOAT_PRECISION", 2)
+    assert "| mesh_0 | mesh_1 | 2.00 |" in export_report(results)
+
+
+def test_a_table_in_the_pdf_can_break_across_pages(monkeypatch):
+    # A header group cannot, so a table held in one was lost when it was longer than a page.
+    monkeypatch.setitem(sys.modules, "markdown", None)
+    page = _markdown_to_html("| From | To |\n|---|---|\n| a<1 | b\\|c |")
+    assert "<thead>" not in page and "</tbody>" not in page
+    assert "<td>a&lt;1</td>\n<td>b|c</td>" in page
+
+
+def test_a_long_table_is_complete_in_the_pdf(monkeypatch, tmp_path):
+    weasyprint = pytest.importorskip("weasyprint")
+    monkeypatch.setitem(sys.modules, "markdown", None)
+    rows = "\n".join(f"| m{i} | n{i} |" for i in range(90))
+    document = weasyprint.HTML(string=_markdown_to_html(f"| A | B |\n|---|---|\n{rows}")).render()
+    assert len(document.pages) > 1
+
+
+def test_a_bar_in_a_mesh_name_does_not_split_its_cell():
+    meshes = [
+        MeshData(identifier=f"a|{h}", h=h, parameters={"q": 1.0 + h}) for h in (4.0, 2.0, 1.0)
+    ]
+    results = ConvergenceStudy(meshes, AnalysisStandard.ASME_VV20_2009).perform_analysis()
+    assert r"| a\|4.0 | a\|2.0 | 2.000000 |" in export_report(results, "md")

@@ -89,7 +89,7 @@ def validate_mesh_sequence(
             continue
 
         ratio = ratios[i]
-        valid = parameters.min_refinement <= ratio <= parameters.max_refinement
+        valid = parameters.allows_refinement(ratio)
 
         message = (
             "OK"

@@ -47,7 +47,9 @@ Hoekstra use a bound from the range of the results instead. The estimate is less
 When e21 and e32 are both within ``max(atol, rtol |phi|)`` the result does not change over the
 three meshes: it is reported as ``converged`` with a zero GCI (a quantity fixed by equilibrium,
 or zero by symmetry). Celik et al. warn that differences very close to zero can also be a sign
-of oscillation. When only one of the two is, the order is undefined and the result holds nan.
+of oscillation. When only one of the two is, the order is undefined and the result holds nan. A
+fixed order needs only e21, so then the result holds nan only when e21 is the one that vanishes:
+the formulas would give a zero GCI to a result that still changes on the coarse mesh.
 
 ``asymptotic_ratio`` is GCI32 / (r21^p GCI21) on absolute differences. It is exactly 1 when the
 three values follow phi_0 + C h^p, so with an observed order it is 1 for every monotone result
@@ -108,6 +110,7 @@ class GCIResult:
     oscillatory: bool
     converged: bool  # e21 and e32 zero to round-off
     diverging: bool = False  # no positive order fits these three values
+    safety_factor: float = SAFETY_FACTOR  # Fs of the two GCIs
 
     @property
     def fine(self) -> float:
@@ -118,11 +121,9 @@ class GCIResult:
     def band(self) -> Tuple[float, float]:
         """The interval low to high: the fine-mesh value plus or minus its GCI."""
         if self.fine == 0.0 and math.isfinite(self.order):
-            # The relative GCI is infinite, but the band Fs |e21| / (r21^p - 1) is not. Fs is
-            # recovered from the medium-mesh GCI; |e21| / (r21^p - 1) is |phi_ext - phi1|.
-            _, phi2, phi3 = self.values
-            f32 = (self.h[2] / self.h[1]) ** self.order - 1.0
-            d = self.gci_coarse * abs(phi2 / (phi3 - phi2)) * f32 * abs(self.extrapolated)
+            # The relative GCI is infinite, but the band Fs |e21| / (r21^p - 1) is not:
+            # |e21| / (r21^p - 1) is |phi_ext - phi1|, and phi1 is zero.
+            d = self.safety_factor * abs(self.extrapolated)
         else:
             d = abs(self.fine) * self.gci
         return self.fine - d, self.fine + d
@@ -171,10 +172,13 @@ def observed_order(
 ) -> float:
     """Observed order p from refinement ratios r21, r32 and differences e21, e32 (Celik eqs. 3-5).
 
-    Returns nan when either difference is zero or a ratio is not above 1, and when no
+    Returns nan when either difference is zero, when a difference or ratio is not finite or a
+    ratio is not above 1, and when no
     positive order fits the three values, where Celik's absolute value would give one (see the
     module notes).
     """
+    if not all(math.isfinite(x) for x in (r21, r32, e21, e32)):
+        return float("nan")
     if not (r21 > 1.0 and r32 > 1.0) or e21 == 0.0 or e32 == 0.0:
         return float("nan")
     s = 1.0 if (e32 > 0.0) == (e21 > 0.0) else -1.0
@@ -219,8 +223,13 @@ def grid_convergence_index(
 
     ``order`` fixes p (the formal order) instead of solving for the observed one; Celik et
     al. then advise ``safety_factor=SAFETY_FACTOR_FIXED_ORDER``. Changes between meshes
-    within ``max(atol, rtol * max|phi|)`` count as none.
+    within ``max(atol, rtol * max|phi|)`` count as none. Both ``order`` and ``safety_factor``
+    must be positive and finite: with a negative one the band would be inside out.
     """
+    if order is not None and not 0.0 < order < math.inf:
+        raise ValueError("the order must be positive and finite")
+    if not 0.0 < safety_factor < math.inf:
+        raise ValueError("the safety factor must be positive and finite")
     hs = np.asarray(h, dtype=float)
     phi = np.asarray(values, dtype=float)
     if hs.shape != (3,) or phi.shape != (3,):
@@ -241,10 +250,10 @@ def grid_convergence_index(
     eps = max(float(atol), float(rtol) * float(np.abs(phi).max()))
     if abs(e21) <= eps and abs(e32) <= eps:
         return GCIResult(h_out, phi_out, float("inf"), phi_out[0], 0.0, 0.0, 0.0, 0.0, False, True)
-    if abs(e21) <= eps or abs(e32) <= eps:
+    if abs(e21) <= eps or (abs(e32) <= eps and order is None):
         e_a = abs(e21 / phi[0]) if phi[0] != 0.0 else nan
         return GCIResult(h_out, phi_out, nan, nan, float(e_a), nan, nan, nan, False, False)
-    s = 1.0 if e32 / e21 > 0.0 else -1.0
+    s = -1.0 if e32 / e21 < 0.0 and abs(e32) > eps else 1.0
     p = float(order) if order is not None else observed_order(r21, r32, e21, e32, max_iter, tol)
     if math.isnan(p):
         e_a = abs(e21 / phi[0]) if phi[0] != 0.0 else float("inf")
@@ -267,6 +276,7 @@ def grid_convergence_index(
         float(safety_factor * e_a32 / f32),
         s < 0.0,
         False,
+        safety_factor=float(safety_factor),
     )
 
 

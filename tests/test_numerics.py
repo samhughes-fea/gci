@@ -206,3 +206,7 @@ class TestComputeGCI:
         """Test that invalid denominator returns NaN."""
         gci = compute_gci(1.25, 0.1, 1.0, 0.0)  # r^p - 1 = 0
         assert np.isnan(gci)
+
+
+def test_a_number_is_divided_by_an_array():
+    assert safe_division(1.0, np.array([1.0, 2.0])).tolist() == [1.0, 0.5]

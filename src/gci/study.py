@@ -1,6 +1,7 @@
 # src\gci\study.py
 
 from typing import List, Dict, Optional
+import math
 import warnings
 import logging
 
@@ -17,6 +18,13 @@ from .analysis.intra_tuple_analysis import analyze_parameter
 from .analysis.inter_tuple_analysis import compute_inter_tuple_metrics
 
 logger = logging.getLogger(__name__)
+
+
+def _relative(change: Optional[float], difference: float) -> float:
+    """A relative change; from zero it is 0 when nothing changed, and undefined otherwise."""
+    if change is not None:
+        return change
+    return 0 if difference == 0 else math.nan
 
 
 class ConvergenceStudy:
@@ -194,11 +202,16 @@ class ConvergenceStudy:
                         for t in (prev, curr)
                     ]
                 )
+                local, relative = change["local_inter_tuple"], change["global_inter_tuple"]
                 curr["inter_tuple"] = {
                     # Relative changes, as magnitudes; the signed changes follow.
-                    "delta_order": change["global_inter_tuple"]["relative_order_change"] or 0,
-                    "delta_gci": change["global_inter_tuple"]["relative_gci_change"] or 0,
-                    **change["local_inter_tuple"],
+                    "delta_order": _relative(
+                        relative["relative_order_change"], local["delta_order_vs_prev_tuple"]
+                    ),
+                    "delta_gci": _relative(
+                        relative["relative_gci_change"], local["delta_gci_vs_prev_tuple"]
+                    ),
+                    **local,
                 }
 
             report["parameters"][param] = {"tuples": tuples}

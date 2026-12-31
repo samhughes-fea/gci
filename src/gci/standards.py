@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from typing import Dict, Tuple, List, Union, Optional
 from pathlib import Path
 import json
+import math
+from numbers import Real
 from pydantic import BaseModel
 
 try:
@@ -13,6 +15,10 @@ try:
     YAML_AVAILABLE = True
 except ImportError:
     YAML_AVAILABLE = False
+
+
+RATIO_ROUND_OFF = 1e-9
+"""Relative round-off allowed when a refinement ratio is compared with a limit."""
 
 
 class AnalysisStandard(Enum):
@@ -54,6 +60,31 @@ class StandardParameters:
     order_tolerance: float
     expected_order: Optional[float] = None
     residual_tol: float = 1e-6
+
+    def __post_init__(self) -> None:
+        """Refuse values that no study can use, such as a safety factor of zero."""
+        for name, value in self.to_dict().items():
+            if isinstance(value, bool) or not isinstance(value, Real) or math.isnan(value):
+                raise ValueError(f"{name} must be a number, got {value!r}")
+        if not 0.0 < self.min_refinement <= self.max_refinement:
+            raise ValueError("refinement limits must satisfy 0 < min_refinement <= max_refinement")
+        if not 0.0 < self.safety_factor < math.inf:
+            raise ValueError("safety_factor must be positive and finite")
+        if not 0.0 <= self.order_tolerance < math.inf:
+            raise ValueError("order_tolerance must be zero or more, and finite")
+        if self.expected_order is not None and not 0.0 < self.expected_order < math.inf:
+            raise ValueError("expected_order must be positive and finite")
+
+    def allows_refinement(self, ratio: float) -> bool:
+        """True when ``ratio`` is within the limits, up to the round-off of computing it.
+
+        A ratio such as 0.121 / 0.11 is 1.0999999999999999 in floating point, not 1.1.
+        """
+        return (
+            self.min_refinement * (1.0 - RATIO_ROUND_OFF)
+            <= ratio
+            <= self.max_refinement * (1.0 + RATIO_ROUND_OFF)
+        )
 
     def to_dict(self) -> Dict[str, float]:
         """
@@ -153,7 +184,10 @@ class StandardRegistry:
         except ValueError:
             standard_enum = AnalysisStandard.CUSTOM
 
-        cls._PARAMETERS[standard_enum] = StandardParameters(**params)
+        try:
+            cls._PARAMETERS[standard_enum] = StandardParameters(**params)
+        except TypeError as e:
+            raise ValueError(f"Invalid parameters: {e}") from e
 
     @classmethod
     def load_standard_from_file(
@@ -198,6 +232,9 @@ class StandardRegistry:
                 data = yaml.safe_load(f)
         else:
             raise ValueError(f"Unsupported file format: {suffix}. Supported: .json, .yaml, .yml")
+
+        if not isinstance(data, dict):
+            raise ValueError("A standard file must hold a mapping of parameter names to values")
 
         # Validate required parameters
         required = [
@@ -276,7 +313,7 @@ class StandardValidator(BaseModel):
         Tuple[bool, str]
             Compliance flag and explanatory message.
         """
-        if not (self.parameters.min_refinement <= ratio <= self.parameters.max_refinement):
+        if not self.parameters.allows_refinement(ratio):
             return False, (
                 f"Ratio {ratio:.2f} outside allowed range "
                 f"[{self.parameters.min_refinement}, {self.parameters.max_refinement}]"

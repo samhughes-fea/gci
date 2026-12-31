@@ -9,8 +9,13 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
 
-from gci import AnalysisStandard, ConvergenceStudy  # noqa: E402
-from gci.plotting import plot_all, plot_gci_evolution, plot_order_evolution  # noqa: E402
+from gci import AnalysisStandard, ConvergenceStudy, MeshData  # noqa: E402
+from gci.plotting import (  # noqa: E402
+    plot_all,
+    plot_error_evolution,
+    plot_gci_evolution,
+    plot_order_evolution,
+)
 
 
 @pytest.fixture
@@ -37,3 +42,24 @@ def test_plot_all_leaves_other_figures_open(results, tmp_path):
     mine = plt.figure()
     plot_all(results, "pressure", str(tmp_path))
     assert plt.get_fignums() == [mine.number]
+
+
+def test_a_parameter_name_need_not_be_a_file_name(tmp_path):
+    meshes = [
+        MeshData(identifier=str(h), h=h, parameters={"dp/dx": 1.0 + h}) for h in (4.0, 2.0, 1.0)
+    ]
+    results = ConvergenceStudy(meshes, AnalysisStandard.ASME_VV20_2009).perform_analysis()
+    plot_all(results, "dp/dx", str(tmp_path))
+    names = {p.name for p in tmp_path.iterdir()}
+    assert names == {f"dp_dx_{kind}_evolution.png" for kind in ("gci", "order", "error")}
+
+
+def test_the_same_mesh_pair_has_the_same_place_in_every_window():
+    meshes = [
+        MeshData(identifier=str(h), h=h, parameters={"q": 1.0 + h}) for h in (8.0, 4.0, 2.0, 1.0)
+    ]
+    results = ConvergenceStudy(meshes, AnalysisStandard.ASME_VV20_2009).perform_analysis()
+    for plot in (plot_gci_evolution, plot_error_evolution):
+        for ax in plot(results, "q").axes:
+            assert [list(line.get_xdata()) for line in ax.lines] == [[0, 1], [1, 2]]
+    plt.close("all")
