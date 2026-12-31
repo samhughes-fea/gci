@@ -202,7 +202,7 @@ def get_standard_from_name(standard_name: str) -> AnalysisStandard:
     if not standard_name or not isinstance(standard_name, str):
         raise ValueError(
             f"Invalid standard name: {standard_name}. "
-            "Please provide a valid standard name: ASME, NASA, or CUSTOM."
+            "Please provide a valid standard name: ASME or CUSTOM."
         )
 
     standard_name_upper = standard_name.upper().strip()
@@ -219,8 +219,7 @@ def get_standard_from_name(standard_name: str) -> AnalysisStandard:
         except KeyError:
             raise ValueError(
                 f"Unknown standard: '{standard_name}'. "
-                "Supported standards are: ASME (ASME V&V20-2009), "
-                "NASA (NASA CFD Vision 2030), or CUSTOM. "
+                "Supported standards are: ASME (ASME V&V20-2009) or CUSTOM. "
                 "Please check your input and try again."
             )
 
@@ -279,7 +278,7 @@ def main() -> None:
         "-s",
         type=str,
         default="ASME",
-        help="Convergence standard (ASME, NASA, CUSTOM); CUSTOM needs --standard-file",
+        help="Convergence standard: ASME, or CUSTOM with --standard-file (NASA is deprecated)",
     )
     parser.add_argument(
         "--standard-file",

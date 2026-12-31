@@ -86,6 +86,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plots are written for parameters such as `dp/dx` (as `dp_dx_...png`), and a pair of meshes has
   the same place in every window (#16).
 
+### Deprecated
+
+- `AnalysisStandard.NASA_CFD2030` and `gci --standard NASA` raise a `DeprecationWarning`. The
+  NASA CFD Vision 2030 report sets no safety factor or refinement limits, so these had no
+  source. Their results do not change until the standard is removed in a later release. Use the
+  ASME standard or a custom one (#15, #16).
+
 ### Added
 
 - `ConvergenceStudy(..., expected_order=2)`, `gci --expected-order 2` and

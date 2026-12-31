@@ -10,7 +10,7 @@ tag and was not checked.
 
 | ID | Defect | Versions affected | Status |
 | --- | --- | --- | --- |
-| B-0045 | The "NASA CFD Vision 2030" standard has no source: the report of that name (Slotnick et al. 2014, NASA/CR-2014-218178) never mentions the GCI, a safety factor or limits on the refinement ratio. Its safety factor of 1.15 makes every GCI 8 % smaller than the 1.25 of Celik et al. (2008) | 0.2.0, main | Open, needs a decision (#15) |
+| B-0045 | The "NASA CFD Vision 2030" standard has no source: the report of that name (Slotnick et al. 2014, NASA/CR-2014-218178) never mentions the GCI, a safety factor or limits on the refinement ratio. Its safety factor of 1.15 makes every GCI 8 % smaller than the 1.25 of Celik et al. (2008) | 0.2.0, main | Open: deprecated in #16, numbers unchanged until it is removed in a later release (#15) |
 
 ## Fixed
 

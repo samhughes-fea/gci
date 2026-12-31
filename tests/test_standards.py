@@ -78,6 +78,7 @@ class TestStandardRegistry:
         assert isinstance(params, StandardParameters)
         assert params.safety_factor == 1.25
 
+    @pytest.mark.filterwarnings("ignore:The NASA:DeprecationWarning")
     def test_get_nasa_parameters(self):
         """Test retrieving NASA parameters."""
         params = StandardRegistry.get_parameters(AnalysisStandard.NASA_CFD2030)
@@ -220,6 +221,18 @@ def test_a_custom_standard_with_unusable_values_is_refused(change, monkeypatch, 
     with pytest.raises(ValueError, match="mapping"):
         StandardRegistry.load_standard_from_file(path)
     assert StandardRegistry._PARAMETERS == {}
+
+
+def test_the_nasa_standard_is_deprecated_and_unchanged():
+    with pytest.warns(DeprecationWarning, match="sets no safety factor") as caught:
+        validator = StandardValidator.from_standard(AnalysisStandard.NASA_CFD2030)
+    assert caught[0].filename == __file__  # the caller's line, so that Python shows it
+    assert validator.parameters.safety_factor == 1.15
+
+
+def test_the_other_standards_do_not_warn(recwarn):
+    StandardValidator.from_standard(AnalysisStandard.ASME_VV20_2009)
+    assert not recwarn.list
 
 
 @pytest.mark.parametrize(

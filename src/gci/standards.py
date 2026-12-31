@@ -6,6 +6,8 @@ from typing import Dict, Tuple, List, Union, Optional
 from pathlib import Path
 import json
 import math
+import sys
+import warnings
 from numbers import Real
 from pydantic import BaseModel
 
@@ -21,8 +23,27 @@ RATIO_ROUND_OFF = 1e-9
 """Relative round-off allowed when a refinement ratio is compared with a limit."""
 
 
+def _warn_nasa_deprecated() -> None:
+    """Warn at the line outside this package that asked for the NASA standard."""
+    level, frame = 1, sys._getframe()
+    package = __name__.split(".")[0]
+    while frame.f_back is not None and frame.f_globals["__name__"].split(".")[0] == package:
+        level, frame = level + 1, frame.f_back
+    warnings.warn(
+        "The NASA CFD Vision 2030 standard is deprecated and will be removed: the report of "
+        "that name (NASA/CR-2014-218178) sets no safety factor or refinement limits. Its safety "
+        "factor of 1.15 gives a GCI 8 % smaller than the 1.25 of Celik et al. (2008). Use "
+        "ASME_VV20_2009 or a custom standard.",
+        DeprecationWarning,
+        stacklevel=level,
+    )
+
+
 class AnalysisStandard(Enum):
-    """Supported verification standards."""
+    """Supported verification standards.
+
+    ``NASA_CFD2030`` is deprecated: its parameters have no published source.
+    """
 
     ASME_VV20_2009 = "ASME V&V20-2009"
     NASA_CFD2030 = "NASA CFD Vision 2030"
@@ -156,6 +177,8 @@ class StandardRegistry:
         key = standard if isinstance(standard, AnalysisStandard) else AnalysisStandard(standard)
         if key not in cls._PARAMETERS:
             raise KeyError(f"Standard '{key}' not registered.")
+        if key is AnalysisStandard.NASA_CFD2030:
+            _warn_nasa_deprecated()
         return cls._PARAMETERS[key]
 
     @classmethod
