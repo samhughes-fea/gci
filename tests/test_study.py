@@ -2,6 +2,8 @@
 Tests for study.py module.
 """
 
+import json
+import math
 import warnings
 
 import pytest
@@ -11,7 +13,7 @@ from gci.analysis import analyze_parameter
 from gci.report import export_report
 from gci.study import ConvergenceStudy
 from gci.mesh import MeshData
-from gci.standards import AnalysisStandard
+from gci.standards import AnalysisStandard, StandardRegistry
 from gci.exceptions import InvalidRefinementSequenceError
 
 
@@ -120,6 +122,7 @@ class TestConvergenceStudy:
             assert "tuples" in param_data
             assert isinstance(param_data["tuples"], list)
 
+    @pytest.mark.filterwarnings("ignore:The NASA:DeprecationWarning")
     def test_perform_analysis_nasa_standard(self, sample_meshes):
         """Test analysis with NASA standard."""
         study = ConvergenceStudy(meshes=sample_meshes, standard=AnalysisStandard.NASA_CFD2030)
@@ -272,3 +275,44 @@ def test_mesh_sizes_share_one_basis():
 def test_a_window_needs_two_meshes(sample_meshes, tuple_size):
     with pytest.raises(ValueError, match="tuple_size"):
         ConvergenceStudy(sample_meshes, AnalysisStandard.ASME_VV20_2009, tuple_size)
+
+
+@pytest.mark.parametrize(
+    "h", [[1.21, 1.1, 1.0], [0.121, 0.11, 0.1], [0.9, 0.3, 0.1], [2.7, 0.9, 0.3]]
+)
+def test_a_ratio_at_the_limit_of_the_standard_is_allowed(h):
+    # The limits are 1.1 and 3.0; 0.121 / 0.11 is 1.0999999999999999 in floating point.
+    assert _windows(h, [1.0 + x**2 for x in h])[0]["order_finest_pair"] == 2.0
+
+
+def test_the_average_order_counts_each_triple_once():
+    (window,) = _windows([8.0, 4.0, 2.0, 1.0], [2.0, 1.3, 1.1, 1.05], tuple_size=4)
+    # The triples have orders log2(0.7 / 0.2) and log2(0.2 / 0.05).
+    assert window["order_tuple_avg"] == round((math.log2(3.5) + 2.0) / 2.0, 3)
+
+
+def test_results_with_an_expected_order_can_be_written_as_json(monkeypatch):
+    monkeypatch.setattr(StandardRegistry, "_PARAMETERS", dict(StandardRegistry._PARAMETERS))
+    asme = StandardRegistry.get_parameters(AnalysisStandard.ASME_VV20_2009)
+    StandardRegistry.register_custom_standard("mine", {**asme.to_dict(), "expected_order": 2.0})
+    meshes = [
+        MeshData(identifier=str(h), h=h, parameters={"q": 1.0 + h**2}) for h in (4.0, 2.0, 1.0)
+    ]
+    json.dumps(ConvergenceStudy(meshes, AnalysisStandard.CUSTOM).perform_analysis())
+
+
+def test_a_change_from_a_zero_gci_is_not_reported_as_no_change():
+    # The first window has converged, with a GCI of zero; the second has no order and no GCI.
+    first, second = _windows([8.0, 4.0, 2.0, 1.0], [1.0, 1.0, 1.0, 1.3])
+    assert first["gci_finest_pair"] == 0.0 and math.isnan(second["gci_finest_pair"])
+    assert math.isnan(second["inter_tuple"]["delta_gci"])
+    unchanged = _windows([8.0, 4.0, 2.0, 1.0], [1.0] * 4)[1]
+    assert unchanged["inter_tuple"]["delta_gci"] == 0
+
+
+@pytest.mark.parametrize("scale", [1.0, 3.0, 7.0])
+def test_round_off_does_not_decide_the_monotonic_flag(scale):
+    # On clean data the level-2 differences are round-off, and round-off has no sign.
+    h = [scale * x for x in (0.8, 0.4, 0.2, 0.1)]
+    for window in _windows(h, [1.0 + x**2 for x in h]):
+        assert window["monotonic_table"] == {1: True, 2: False}

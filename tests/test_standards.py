@@ -77,6 +77,7 @@ class TestStandardRegistry:
         assert isinstance(params, StandardParameters)
         assert params.safety_factor == 1.25
 
+    @pytest.mark.filterwarnings("ignore:The NASA:DeprecationWarning")
     def test_get_nasa_parameters(self):
         """Test retrieving NASA parameters."""
         params = StandardRegistry.get_parameters(AnalysisStandard.NASA_CFD2030)
@@ -184,3 +185,50 @@ class TestStandardValidator:
         # If current GCI is less than 0.3 * previous, it's asymptotic
         assert validator.is_asymptotic(10.0, 2.0) is True
         assert validator.is_asymptotic(10.0, 5.0) is False
+
+
+GOOD = dict(
+    min_refinement=1.1,
+    max_refinement=3.0,
+    asymptotic_ratio=0.3,
+    safety_factor=1.25,
+    order_tolerance=0.1,
+)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"safety_factor": 0.0},
+        {"safety_factor": -1.25},
+        {"safety_factor": "1.25"},
+        {"min_refinement": 4.0},
+        {"order_tolerance": float("nan")},
+        {"expected_order": -2.0},
+        {"unknown": 1.0},
+    ],
+)
+def test_a_custom_standard_with_unusable_values_is_refused(change, monkeypatch, tmp_path):
+    monkeypatch.setattr(StandardRegistry, "_PARAMETERS", {})
+    with pytest.raises(ValueError):
+        StandardRegistry.register_custom_standard("mine", {**GOOD, **change})
+    path = tmp_path / "standard.json"
+    path.write_text(json.dumps({**GOOD, **change}))
+    with pytest.raises(ValueError):
+        StandardRegistry.load_standard_from_file(path)
+    path.write_text("[]")
+    with pytest.raises(ValueError, match="mapping"):
+        StandardRegistry.load_standard_from_file(path)
+    assert StandardRegistry._PARAMETERS == {}
+
+
+def test_the_nasa_standard_is_deprecated_and_unchanged():
+    with pytest.warns(DeprecationWarning, match="sets no safety factor") as caught:
+        validator = StandardValidator.from_standard(AnalysisStandard.NASA_CFD2030)
+    assert caught[0].filename == __file__  # the caller's line, so that Python shows it
+    assert validator.parameters.safety_factor == 1.15
+
+
+def test_the_other_standards_do_not_warn(recwarn):
+    StandardValidator.from_standard(AnalysisStandard.ASME_VV20_2009)
+    assert not recwarn.list

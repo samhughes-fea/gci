@@ -5,8 +5,8 @@ Designed to be agnostic, extensible, and standards-compliant.
 
 ## Features
 
-- ✅ **GCI-based convergence analysis** - Grid Convergence Index (GCI) computation following ASME V&V20 and NASA CFD2030 standards
-- ✅ **Standards compliance** - Support for ASME V&V20, NASA CFD2030, and custom standards
+- ✅ **GCI-based convergence analysis** - Grid Convergence Index (GCI) computation following ASME V&V20
+- ✅ **Standards compliance** - Support for ASME V&V20 and custom standards
 - ✅ **Rich reporting** - Auto-generated reports in text, Markdown, LaTeX, and PDF formats
 - ✅ **Visualization** - Built-in plotting for GCI evolution, order evolution, and error analysis
 - ✅ **Flexible analysis** - Configurable tuple sizes for sliding window analysis
@@ -54,7 +54,7 @@ results = study.perform_analysis()
 
 # Export results
 from gci.report import save_report
-save_report(results, "convergence_report.md")
+save_report(results, "convergence_report.md", format_override="md")
 ```
 
 ### One result on three meshes

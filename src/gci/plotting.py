@@ -10,8 +10,15 @@ import matplotlib.pyplot as plt
 import matplotlib.figure
 import numpy as np
 from pathlib import Path
-import io
 import base64
+import io
+import re
+
+
+def _plot_filename(parameter: str, plot: str) -> str:
+    """File name of a plot; characters a file name cannot hold, as in "dp/dx", become "_"."""
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", parameter)
+    return f"{name}_{plot}.png"
 
 
 def plot_gci_evolution(
@@ -58,8 +65,8 @@ def plot_gci_evolution(
         if not gci_values:
             continue
 
-        # Create x-axis: mesh pair indices
-        x = list(range(len(gci_values)))
+        # Window idx starts at mesh idx, so its first pair is pair idx of the whole sequence.
+        x = list(range(idx, idx + len(gci_values)))
         mesh_tuple = tup["mesh_tuple"]
 
         # The GCI is itself a band, in percent, so it carries no error bars.
@@ -273,7 +280,7 @@ def plot_error_evolution(
         if not rel_errors:
             continue
 
-        x = list(range(len(rel_errors)))
+        x = list(range(idx, idx + len(rel_errors)))  # as in plot_gci_evolution
         mesh_tuple = tup["mesh_tuple"]
 
         ax1.plot(
@@ -357,13 +364,19 @@ def plot_all(
         output_path.mkdir(parents=True, exist_ok=True)
 
         figures["gci"].savefig(
-            output_path / f"{parameter}_gci_evolution.png", dpi=300, bbox_inches="tight"
+            output_path / _plot_filename(parameter, "gci_evolution"),
+            dpi=300,
+            bbox_inches="tight",
         )
         figures["order"].savefig(
-            output_path / f"{parameter}_order_evolution.png", dpi=300, bbox_inches="tight"
+            output_path / _plot_filename(parameter, "order_evolution"),
+            dpi=300,
+            bbox_inches="tight",
         )
         figures["error"].savefig(
-            output_path / f"{parameter}_error_evolution.png", dpi=300, bbox_inches="tight"
+            output_path / _plot_filename(parameter, "error_evolution"),
+            dpi=300,
+            bbox_inches="tight",
         )
 
         for fig in figures.values():

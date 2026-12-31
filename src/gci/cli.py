@@ -202,7 +202,7 @@ def get_standard_from_name(standard_name: str) -> AnalysisStandard:
     if not standard_name or not isinstance(standard_name, str):
         raise ValueError(
             f"Invalid standard name: {standard_name}. "
-            "Please provide a valid standard name: ASME, NASA, or CUSTOM."
+            "Please provide a valid standard name: ASME or CUSTOM."
         )
 
     standard_name_upper = standard_name.upper().strip()
@@ -219,8 +219,7 @@ def get_standard_from_name(standard_name: str) -> AnalysisStandard:
         except KeyError:
             raise ValueError(
                 f"Unknown standard: '{standard_name}'. "
-                "Supported standards are: ASME (ASME V&V20-2009), "
-                "NASA (NASA CFD Vision 2030), or CUSTOM. "
+                "Supported standards are: ASME (ASME V&V20-2009) or CUSTOM. "
                 "Please check your input and try again."
             )
 
@@ -228,7 +227,12 @@ def get_standard_from_name(standard_name: str) -> AnalysisStandard:
 def generate_plots(results: dict, output_dir: Path, verbose: bool = False) -> None:
     """Generate plot files for all parameters in results."""
     try:
-        from .plotting import plot_gci_evolution, plot_order_evolution, plot_error_evolution
+        from .plotting import (
+            _plot_filename,
+            plot_error_evolution,
+            plot_gci_evolution,
+            plot_order_evolution,
+        )
         import matplotlib.pyplot as plt
     except ImportError:
         if verbose:
@@ -249,7 +253,11 @@ def generate_plots(results: dict, output_dir: Path, verbose: bool = False) -> No
         ]:
             try:
                 fig = plot_func(results, param_name)
-                fig.savefig(output_dir / f"{param_name}_{suffix}.png", dpi=300, bbox_inches="tight")
+                fig.savefig(
+                    output_dir / _plot_filename(param_name, suffix),
+                    dpi=300,
+                    bbox_inches="tight",
+                )
                 plt.close(fig)
             except Exception as e:
                 print(f"Warning: no {suffix} plot for {param_name}: {e}", file=sys.stderr)
@@ -270,7 +278,7 @@ def main() -> None:
         "-s",
         type=str,
         default="ASME",
-        help="Convergence standard (ASME, NASA, CUSTOM); CUSTOM needs --standard-file",
+        help="Convergence standard: ASME, or CUSTOM with --standard-file (NASA is deprecated)",
     )
     parser.add_argument(
         "--standard-file",

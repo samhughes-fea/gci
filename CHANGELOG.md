@@ -60,9 +60,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `configure_logging` and `gci --enable-logging` write the log file (#14).
 - A tuple size below 2 raises a clear `ValueError`, and `MeshData.from_dict` reads what
   `to_dict` writes (#14).
+- **Stored study results that change** (#16):
+  - `order_tuple_avg` counts each mesh triple once. For a tuple size of 4 or more the first
+    was counted twice; a tuple size of 3 is not affected.
+  - `monotonic_table` above level 1 is false where the differences are round-off; it used to
+    depend on their sign.
+  - `delta_gci` is nan, not 0, when the window before had a GCI of zero and this one has none.
+  - `within_tolerance` is a plain `bool`, so results with an expected order can be written as
+    JSON.
+- A study accepts a refinement ratio that is outside a limit of the standard only by round-off,
+  such as 0.121 / 0.11 for a limit of 1.1 (#16).
+- `grid_convergence_index` with a fixed `order` gives a GCI when only the medium and coarse
+  results agree, and refuses an order or safety factor that is not positive and finite. Results
+  with an observed order do not change. `observed_order` is nan for non-finite data (#16).
+- Custom standards with unusable values raise `ValueError` when they are registered (#16).
+- Reports give the GCI its unit, read `config.REPORT_FORMAT` and `REPORT_FLOAT_PRECISION` when
+  they are written, and keep bars in mesh names inside their table cell. The PDF report no
+  longer loses tables longer than a page, or text in angle brackets (#16).
+- Plots are written for parameters such as `dp/dx` (as `dp_dx_...png`), and a pair of meshes has
+  the same place in every window (#16).
+
+### Deprecated
+
+- `AnalysisStandard.NASA_CFD2030` and `gci --standard NASA` raise a `DeprecationWarning`. The
+  NASA CFD Vision 2030 report sets no safety factor or refinement limits, so these had no
+  source. Their results do not change until the standard is removed in a later release. Use the
+  ASME standard or a custom one (#15, #16).
 
 ### Added
 
+- `GCIResult.safety_factor` and `StandardParameters.allows_refinement` (#16).
 - `gci --standard-file` reads a custom standard from JSON or YAML; `--standard CUSTOM` could
   not be used without it (#14).
 - `order_validation` holds the `tolerance` it was judged by (#14).

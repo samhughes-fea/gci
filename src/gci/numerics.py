@@ -41,6 +41,7 @@ def safe_division(
     """
     num = np.asarray(numerator, dtype=float)
     den = np.asarray(denominator, dtype=float)
+    num, den = np.broadcast_arrays(num, den)
 
     if not np.all(np.isfinite(num)) or not np.all(np.isfinite(den)):
         raise ValueError("Inputs to safe_division must be finite.")

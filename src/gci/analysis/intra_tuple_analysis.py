@@ -118,6 +118,7 @@ def analyze_parameter(
         - mesh_tuple: List of mesh identifiers in this window
         - refinement_ratios: Refinement ratios between consecutive meshes
         - order_finest_pair: Observed order from finest mesh pair
+        - order_tuple_avg: Mean of the finite observed orders, one per mesh triple
         - gci_finest_pair: GCI from finest mesh pair
         - convergence_type: Classification (asymptotic, oscillatory, uncertain,
           converged when the finest three results agree to round-off, diverging when no
@@ -184,7 +185,9 @@ def analyze_parameter(
 
         lvl = 1
         order_fp = p[lvl, n - lvl - 1]
-        finite_orders = p[lvl, : n - lvl][np.isfinite(p[lvl, : n - lvl])]
+        # One order per triple: pairs 0 and 1 share the first triple, so pair 0 is left out.
+        triple_orders = p[lvl, 1 : n - lvl]
+        finite_orders = triple_orders[np.isfinite(triple_orders)]
         order_avg = float(finite_orders.mean()) if finite_orders.size else float(order_fp)
         gci_fp = GCI[lvl, n - lvl - 1]
         gci_start = GCI[lvl, 0]
@@ -254,7 +257,7 @@ def analyze_parameter(
                 "observed": float(order_fp),
                 "deviation": float(order_deviation),
                 "tolerance": order_tolerance,
-                "within_tolerance": order_deviation <= order_tolerance,
+                "within_tolerance": bool(order_deviation <= order_tolerance),
             }
 
         results.append(

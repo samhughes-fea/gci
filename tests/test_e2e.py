@@ -4,6 +4,8 @@ End-to-end tests for gci.
 
 import json
 
+import pytest
+
 from gci import ConvergenceStudy, MeshData, AnalysisStandard
 from gci.report import save_report, export_report
 
@@ -83,6 +85,7 @@ class TestEndToEnd:
         assert results is not None
         assert len(results["parameters"]) == 2  # pressure and velocity
 
+    @pytest.mark.filterwarnings("ignore:The NASA:DeprecationWarning")
     def test_workflow_nasa_standard(self, sample_meshes):
         """Test workflow with NASA standard."""
         study = ConvergenceStudy(meshes=sample_meshes, standard=AnalysisStandard.NASA_CFD2030)

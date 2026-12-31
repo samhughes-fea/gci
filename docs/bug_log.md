@@ -2,13 +2,16 @@
 
 Defects that give a wrong result or stop the program, newest first. Each fixed entry names the
 test that now guards it. "0.2.0" is the `v0.2.0` tag, which installs the package under its old
-name, and "main" is commit 9ead20a. Every entry was reproduced on both. Version 0.1.0 has no
+name, and "main" is commit 9ead20a. Every entry was reproduced on both, unless it says that only
+a pull request has it. Version 0.1.0 has no
 tag and was not checked.
 
 ## Open
 
 | ID | Defect | Versions affected | Status |
 | --- | --- | --- | --- |
+| B-0045 | The "NASA CFD Vision 2030" standard has no source: the report of that name (Slotnick et al. 2014, NASA/CR-2014-218178) never mentions the GCI, a safety factor or limits on the refinement ratio. Its safety factor of 1.15 makes every GCI 8 % smaller than the 1.25 of Celik et al. (2008) | 0.2.0, main | Open: deprecated in #16, numbers unchanged until it is removed in a later release (#15) |
+| B-0027 | `ComplianceReport` raises an unrelated error when an observed order is nan (no order) or infinite (converged), as a study can give | 0.2.0, main | Open; the change proposed for #13 replaces the lines at fault |
 | B-0023 | `ComplianceReport` calls clean data "non-asymptotic" when its GCI does not fall below a fixed fraction (first order at a ratio of 2), and calls an average order near zero "acceptable" | 0.2.0, main | Open, needs a decision (#13) |
 | B-0005 | With no expected order, a study labels any whole observed order "asymptotic", such as 10 for h = 1, 2, 4 and values 1, 1.001, 2.025 | 0.2.0, main | Open, needs a decision (#13) |
 
@@ -16,6 +19,23 @@ tag and was not checked.
 
 | ID | Defect | Versions affected | Status | Verification test | Pull request |
 | --- | --- | --- | --- | --- | --- |
+| B-0044 | `monotonic_table` above level 1 depended on round-off: rescaling every mesh size of clean data by the same factor could change it | 0.2.0, main | Fixed | `test_study.py::test_round_off_does_not_decide_the_monotonic_flag` | #16 |
+| B-0043 | The `standards_comparison.py` example printed the name of the standard as its safety factor | 0.2.0, main | Fixed | None (an example's printout) | #16 |
+| B-0042 | `safe_division` raised `IndexError` when a number was divided by an array | 0.2.0, main | Fixed | `test_numerics.py::test_a_number_is_divided_by_an_array` | #16 |
+| B-0041 | Setting `config.REPORT_FORMAT` or `REPORT_FLOAT_PRECISION` had no effect, because `report` read them once, when it loaded. The README's quick start wrote a plain text report to a `.md` file | 0.2.0, main | Fixed | `test_report.py::test_the_report_settings_are_read_when_a_report_is_written` | #16 |
+| B-0040 | Reports gave the GCI in percent without saying so, beside relative errors given as fractions; only the LaTeX summary had a unit | 0.2.0, main | Fixed | `test_report.py::test_reports_say_that_the_gci_is_in_percent` | #16 |
+| B-0039 | The GCI and error plots drew the same pair of meshes at a different place in each window | 0.2.0, main | Fixed | `test_plotting.py::test_the_same_mesh_pair_has_the_same_place_in_every_window` | #16 |
+| B-0038 | No plot was written for a parameter whose name cannot be a file name, such as `dp/dx` | 0.2.0, main | Fixed | `test_plotting.py::test_a_parameter_name_need_not_be_a_file_name` | #16 |
+| B-0037 | A bar in a mesh name split its cell in the Markdown table, and text such as `<x>` in a name was left out of the PDF | 0.2.0, main | Fixed | `test_report.py::test_a_bar_in_a_mesh_name_does_not_split_its_cell`, `test_a_table_in_the_pdf_can_break_across_pages` | #16 |
+| B-0036 | A table longer than a page was missing from the PDF report when the `markdown` package is not installed, which the `pdf` extra does not install. A table of 20 rows was complete; one of 30 was lost | 0.2.0, main | Fixed | `test_report.py::test_a_table_in_the_pdf_can_break_across_pages`, `test_a_long_table_is_complete_in_the_pdf` | #16 |
+| B-0035 | A custom standard was registered whatever its values: a safety factor of -1.25 gave a negative GCI, and text or missing values raised an unrelated `TypeError` | 0.2.0, main | Fixed | `test_standards.py::test_a_custom_standard_with_unusable_values_is_refused` | #16 |
+| B-0034 | When the GCI of the window before was zero, a window with no GCI stored `delta_gci` as 0, which reads as no change | #12, #14 (earlier versions raised, B-0002) | Fixed | `test_study.py::test_a_change_from_a_zero_gci_is_not_reported_as_no_change` | #16 |
+| B-0033 | The results of a study with an expected order could not be written as JSON: `within_tolerance` was a NumPy bool | 0.2.0, main | Fixed | `test_study.py::test_results_with_an_expected_order_can_be_written_as_json` | #16 |
+| B-0032 | `observed_order` returned 1e-6 for a difference of nan, and inf for an infinite one | nan: #12 only. inf: 0.2.0, main | Fixed | `test_gci.py::test_the_observed_order_of_non_finite_data_is_nan` | #16 |
+| B-0031 | `grid_convergence_index` with a fixed `order` gave nan when only the medium and coarse results agree, although a fixed order needs only the two finest | 0.2.0, main | Fixed | `test_gci.py::test_a_fixed_order_needs_only_the_two_finest_values_to_differ`, `test_a_zero_fine_value_has_a_finite_band_with_a_fixed_order` | #16 |
+| B-0030 | `grid_convergence_index` accepted a zero, negative or non-finite fixed `order` or `safety_factor`, and gave a negative, zero or infinite GCI | 0.2.0, main | Fixed | `test_gci.py::test_a_fixed_order_and_a_safety_factor_must_be_positive_and_finite` | #16 |
+| B-0029 | `order_tuple_avg` counted the first mesh triple twice for a tuple size of 4 or more: two triples of order 1.807 and 2 gave 1.872, not 1.904 | 0.2.0, main | Fixed | `test_study.py::test_the_average_order_counts_each_triple_once` | #16 |
+| B-0028 | A study refused meshes whose ratio is exactly at a limit of the standard when round-off put it outside, such as h = 0.121, 0.11, 0.1 for the ASME limit of 1.1 | 0.2.0, main | Fixed | `test_study.py::test_a_ratio_at_the_limit_of_the_standard_is_allowed` | #16 |
 | B-0026 | `plot_all` closed every open figure when it saved its own, the caller's included | 0.2.0, main | Fixed | `test_plotting.py::test_plot_all_leaves_other_figures_open` | #14 |
 | B-0025 | `MeshData.from_dict` could not read what `to_dict` and `to_json` write | 0.2.0, main | Fixed | `test_mesh.py::test_a_saved_mesh_can_be_read_back` | #14 |
 | B-0024 | The range of extrapolation errors in a report depended on where a nan stood in the list, and could be nan although some errors were known | 0.2.0, main | Fixed | `test_report.py::test_the_error_range_leaves_out_nan` | #14 |

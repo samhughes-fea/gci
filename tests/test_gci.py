@@ -165,3 +165,32 @@ def test_a_zero_fine_value_has_a_finite_band(safety_factor):
     assert g.band == pytest.approx((-0.1 * safety_factor, 0.1 * safety_factor))
     shifted = grid_convergence_index([1.0, 2.0, 6.0], [1.0, 1.3, 4.5], safety_factor)
     assert g.band[1] - g.band[0] == pytest.approx(shifted.band[1] - shifted.band[0])
+
+
+def test_a_zero_fine_value_has_a_finite_band_with_a_fixed_order():
+    g = grid_convergence_index([1.0, 2.0, 4.0], [0.0, 0.3, 0.3], safety_factor=3.0, order=2.0)
+    assert g.band == pytest.approx((-0.3, 0.3))  # Fs |e21| / (r^p - 1)
+
+
+@pytest.mark.parametrize("bad", [0.0, -2.0, float("nan"), float("inf")])
+def test_a_fixed_order_and_a_safety_factor_must_be_positive_and_finite(bad):
+    for name in ("order", "safety_factor"):
+        with pytest.raises(ValueError, match="must be positive and finite"):
+            grid_convergence_index([1.0, 2.0, 4.0], [1.01, 1.04, 1.16], **{name: bad})
+
+
+def test_a_fixed_order_needs_only_the_two_finest_values_to_differ():
+    h = [1.0, 2.0, 4.0]
+    g = grid_convergence_index(h, [1.01, 1.04, 1.04], safety_factor=3.0, order=2.0)
+    assert g.extrapolated == pytest.approx(1.0)
+    assert g.gci == pytest.approx(3.0 * (0.03 / 1.01) / 3.0)
+    assert not g.in_asymptotic_range()
+    # No change between the finest two is not evidence of a zero error.
+    assert math.isnan(grid_convergence_index(h, [1.04, 1.04, 1.16], order=2.0).gci)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_the_observed_order_of_non_finite_data_is_nan(bad):
+    assert math.isnan(observed_order(2.0, 2.0, bad, 1.0))
+    assert math.isnan(observed_order(2.0, 2.0, 1.0, bad))
+    assert math.isnan(observed_order(bad, 2.0, 1.0, 4.0))
